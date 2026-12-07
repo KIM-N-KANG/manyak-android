@@ -13,7 +13,7 @@
     <string name="credit_charge_history">내역</string>
     <string name="credit_charge_tab_purchase">구매</string>
     <string name="credit_product_amount">%1$s 이프</string>
-    <string name="credit_product_bonus">+%1$s 이프</string>
+    <string name="credit_product_bonus">+%1$s 보너스</string>
     <string name="credit_products_loading">충전 상품을 불러오는 중</string>
     <string name="credit_products_load_failed">충전 상품을 불러오지 못했어요</string>
     <string name="credit_purchase_in_progress">결제 진행 중</string>
