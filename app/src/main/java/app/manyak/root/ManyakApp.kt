@@ -384,7 +384,7 @@ private fun EntryProviderScope<NavKey>.myDestinationEntries(backStack: MutableLi
     }
     entry<MyCreditChargeRoute> { route ->
         CreditChargeScreen(
-            openHistory = route.openHistory,
+            initialTab = route.initialTab,
             onBack = { backStack.pop() },
             // 무료 충전 탭의 초대 줄은 마이의 같은 줄을 그대로 넣어 같은 목적지로 간다.
             inviteEntry = { InviteMenuItem(onClick = { backStack.push(MyInviteRoute) }) },

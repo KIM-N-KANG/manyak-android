@@ -39,11 +39,11 @@
     <string name="business_registration_number_label">사업자등록번호</string>
     <string name="business_registration_number">202-04-55303</string>
     <string name="business_mail_order_number_label">통신판매업 신고번호</string>
-    <string name="business_mail_order_number">신고 접수</string>
+    <string name="business_mail_order_number">2026-용인기흥-01998</string>
     <string name="business_address_label">주소</string>
-    <string name="business_address">경기도 용인시 기흥구 서천동로21번길 6-5, 3층 303호</string>
+    <string name="business_address">경기도 용인시 기흥구 구갈로60번길 9-1, 7층 7053호(구갈동, 라파빌딩)</string>
     <string name="business_phone_label">전화</string>
-    <string name="business_phone">010-8126-6089</string>
+    <string name="business_phone">0507-1356-6089</string>
     <string name="business_email_label">이메일</string>
     <string name="business_email">contact@manyak.app</string>
     <string name="business_hosting_label">호스팅서비스 제공자</string>

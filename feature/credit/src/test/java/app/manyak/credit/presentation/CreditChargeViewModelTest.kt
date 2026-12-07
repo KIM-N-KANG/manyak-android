@@ -8,6 +8,9 @@ import app.manyak.common.entity.credit.AttendanceResult
 import app.manyak.common.entity.credit.CreditTransactionPage
 import app.manyak.common.entity.user.AccountStatus
 import app.manyak.common.entity.user.UserProfile
+import app.manyak.credit.FakeCreditPurchaseRepository
+import app.manyak.credit.FakePurchaseCrediting
+import app.manyak.credit.FakeStoreBilling
 import app.manyak.credit.domain.CreditRepository
 import app.manyak.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -97,7 +100,15 @@ class CreditChargeViewModelTest {
         val profileRepository = FakeChargeProfileRepository(attendedToday)
         return Fixture(
             profileRepository = profileRepository,
-            viewModel = CreditChargeViewModel(FakeChargeCreditRepository(attendance), profileRepository, NoOpAnalytics),
+            viewModel =
+                CreditChargeViewModel(
+                    creditRepository = FakeChargeCreditRepository(attendance),
+                    userProfileRepository = profileRepository,
+                    analytics = NoOpAnalytics,
+                    purchaseRepository = FakeCreditPurchaseRepository(),
+                    storeBilling = FakeStoreBilling(),
+                    purchaseCrediting = FakePurchaseCrediting(),
+                ),
         )
     }
 }
@@ -111,7 +122,7 @@ private class FakeChargeCreditRepository(
         DomainResult.Success(CreditTransactionPage(items = emptyList(), nextCursor = null))
 }
 
-private class FakeChargeProfileRepository(
+internal class FakeChargeProfileRepository(
     attendedToday: Boolean,
 ) : UserProfileRepository {
     var refreshCount = 0

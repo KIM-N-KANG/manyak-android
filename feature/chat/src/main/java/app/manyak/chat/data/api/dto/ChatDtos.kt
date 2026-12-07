@@ -140,6 +140,14 @@ data class ChatModelDto(
     val code: String,
     val name: String,
     val turnCost: Long,
+    /** 로그인 회원에게 프로모션이 진행 중일 때만 온다. */
+    val promotion: ChatModelPromotionDto? = null,
+)
+
+/** 종료 시각도 오지만 화면에 쓰지 않아 역직렬화하지 않는다. */
+@Serializable
+data class ChatModelPromotionDto(
+    val turnCost: Long,
 )
 
 /** 채팅 설정 변경. 서버가 null 을 거절하므로 바꾸지 않을 필드는 null 로 둬 직렬화에서 빠지게 한다. */
@@ -202,4 +210,5 @@ fun ChatDetailResponseDto.toDomain(): ChatDetail =
 private const val TYPE_EDIT = "EDIT"
 private val TargetedTypes = setOf("REGENERATE", TYPE_EDIT)
 
-fun ChatModelDto.toDomain(): ChatModel = ChatModel(code = code, name = name, turnCost = turnCost)
+fun ChatModelDto.toDomain(): ChatModel =
+    ChatModel(code = code, name = name, turnCost = turnCost, promotionTurnCost = promotion?.turnCost)

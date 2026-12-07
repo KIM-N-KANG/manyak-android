@@ -23,13 +23,16 @@ data class TokenResponseDto(
     val isNewUser: Boolean = false,
 )
 
-/** `expiresAt`·`isNewUser` 는 받되 쓰지 않는다. 만료 판정은 서버가 하고, 가입 여부는 완료 응답이 준다. */
+/** `expiresAt` 은 받되 쓰지 않는다. 만료 판정은 서버가 하고, 온보딩용 가입 여부는 완료 응답이 준다. */
 @Serializable
 data class SocialAuthResponseDto(
     val status: String? = null,
     val token: TokenResponseDto? = null,
     val consentToken: String? = null,
     val consents: SignupConsentsDto? = null,
+    /** 동의 대기에서 계정이 아직 없는가. 계정이 있는 회원도 요구 버전이 오르면 동의 대기로 온다. */
+    @SerialName("isNewUser")
+    val isNewUser: Boolean? = null,
 )
 
 @Serializable

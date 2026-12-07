@@ -49,9 +49,9 @@ import app.manyak.common.presentation.credit.dateLine
 import app.manyak.common.presentation.credit.isEarned
 import app.manyak.common.presentation.credit.reasonLabel
 import app.manyak.common.presentation.credit.subtitle
+import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.credit.R
 import app.manyak.designsystem.component.ManyakDetailHeader
-import app.manyak.designsystem.component.ManyakInfoTooltipButton
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
@@ -74,7 +74,7 @@ import app.manyak.designsystem.R as DesignsystemR
  */
 @Composable
 fun CreditChargeScreen(
-    openHistory: Boolean,
+    initialTab: CreditChargeInitialTab,
     onBack: () -> Unit,
     inviteEntry: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -88,6 +88,12 @@ fun CreditChargeScreen(
     val attendanceAlready = stringResource(R.string.credit_attendance_already)
     val attendanceFailed = stringResource(R.string.credit_attendance_failed)
     val refreshFailed = stringResource(CommonR.string.story_refresh_failed)
+    val purchaseCredited = stringResource(R.string.credit_purchase_credited)
+    val purchaseCreditedUnknown = stringResource(R.string.credit_purchase_credited_unknown_amount)
+    val purchaseConfirming = stringResource(R.string.credit_purchase_confirming)
+    val purchasePending = stringResource(R.string.credit_purchase_pending)
+    val purchaseRejected = stringResource(R.string.credit_purchase_rejected)
+    val purchaseFailed = stringResource(R.string.credit_purchase_failed)
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -98,6 +104,13 @@ fun CreditChargeScreen(
                         is CreditChargeEffect.AttendanceRewarded -> attendanceClaimed.format(effect.amount)
                         CreditChargeEffect.AttendanceAlreadyDone -> attendanceAlready
                         CreditChargeEffect.AttendanceFailed -> attendanceFailed
+                        is CreditChargeEffect.PurchaseCredited ->
+                            effect.totalCredits?.let { purchaseCredited.format(NumberFormat.getInstance().format(it)) }
+                                ?: purchaseCreditedUnknown
+                        CreditChargeEffect.PurchaseConfirming -> purchaseConfirming
+                        CreditChargeEffect.PurchasePending -> purchasePending
+                        CreditChargeEffect.PurchaseRejected -> purchaseRejected
+                        CreditChargeEffect.PurchaseFailed -> purchaseFailed
                     }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
@@ -106,6 +119,8 @@ fun CreditChargeScreen(
 
     // 이프는 채팅·제작에서 줄어들고 여기서 출석으로 늘어난다. 화면이 보일 때마다 잔액을 맞춘다.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onIntent(CreditChargeIntent.ScreenShown) }
+    // 결제 화면은 이 화면 위에 뜨므로 닫히면 다시 앞에 온다.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onIntent(CreditChargeIntent.ScreenResumed) }
 
     Column(
         modifier =
@@ -113,13 +128,13 @@ fun CreditChargeScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        CreditChargeHeader(onBack = onBack)
+        ManyakDetailHeader(titleRes = R.string.credit_charge_title, onBack = onBack)
         CreditBalanceBox(
             balance = state.balance,
             modifier = Modifier.padding(horizontal = ManyakTheme.spacing.gutter),
         )
         CreditChargeTabs(
-            openHistory = openHistory,
+            initialTab = initialTab,
             state = state,
             onIntent = viewModel::onIntent,
             inviteEntry = inviteEntry,
@@ -130,15 +145,13 @@ fun CreditChargeScreen(
 /** 탭 줄과 고른 탭의 내용. 탭을 누르거나 내용을 좌우로 밀어 바꾼다. */
 @Composable
 private fun ColumnScope.CreditChargeTabs(
-    openHistory: Boolean,
+    initialTab: CreditChargeInitialTab,
     state: CreditChargeUiState,
     onIntent: (CreditChargeIntent) -> Unit,
     inviteEntry: @Composable () -> Unit,
 ) {
     // 탭은 목적지가 아니라 화면 상태다. 라우트는 처음 열 탭만 정하고, 이후 선택은 구성 변경에서만 유지한다.
-    var selectedTab by rememberSaveable {
-        mutableStateOf(if (openHistory) CreditChargeTab.HISTORY else CreditChargeTab.FREE)
-    }
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab.toTab()) }
     val analytics = LocalAnalytics.current
     val selectTab: (CreditChargeTab) -> Unit = { tab ->
         // 같은 탭 재선택은 전환이 아니다.
@@ -157,6 +170,13 @@ private fun ColumnScope.CreditChargeTabs(
             onSelect = { selectTab(CreditChargeTab.entries[it]) },
         )
     when (selectedTab) {
+        CreditChargeTab.PURCHASE ->
+            CreditPurchaseTab(
+                state = state,
+                onIntent = onIntent,
+                modifier = contentModifier,
+            )
+
         CreditChargeTab.FREE ->
             CreditFreeChargeTab(
                 state = state,
@@ -172,21 +192,6 @@ private fun ColumnScope.CreditChargeTabs(
                 modifier = contentModifier,
             )
     }
-}
-
-/** 제목 옆 안내는 앱 안 구매가 아직 없다는 사실을 알린다 — 충전하러 들어와 구매 탭을 찾는 사람이 있다. */
-@Composable
-private fun CreditChargeHeader(onBack: () -> Unit) {
-    ManyakDetailHeader(
-        titleRes = R.string.credit_charge_title,
-        onBack = onBack,
-        titleTrailing = {
-            ManyakInfoTooltipButton(
-                text = stringResource(R.string.credit_purchase_notice_tooltip),
-                contentDescription = stringResource(R.string.credit_purchase_notice),
-            )
-        },
-    )
 }
 
 /** 내역 탭. 원장 목록만 담고 잔액은 화면 위 상자가 이미 말한다. */

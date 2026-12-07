@@ -1410,20 +1410,22 @@ class ChatRoomViewModel
         }
 
         /**
-         * 아는 잔액이 이번 턴 비용에 못 미치는지. 잔액·정책·체험 중 하나라도 모르면 막지 않는다 — 판단은
-         * 서버 몫이고, 여기서 막는 것은 확실히 모자랄 때 왕복을 줄이는 것뿐이다.
+         * 아는 잔액이 이번 턴 비용에 못 미치는지. 잔액이나 정책을 모르면 막지 않는다. 체험만 모르면 체험을
+         * 빼고 적용가로 판단한다. 판단은 서버 몫이고, 여기서 막는 것은 모자랄 때 왕복을 줄이는 것뿐이다.
          */
         private fun isCreditShort(): Boolean {
             val balance = profileRepository.profile.value?.creditBalance ?: return false
+            val selected = models.firstOrNull { candidate -> candidate.code == model }
             val cost =
                 chatTurnCost(
-                    models.firstOrNull { candidate -> candidate.code == model }?.turnCost,
+                    selected?.turnCost,
                     model,
                     creditPolicyRepository.policy.value,
                     trialsRepository.trials.value,
                     realtimeImageEnabled,
+                    promotionTurnCost = selected?.promotionTurnCost,
                 )
-            val required = cost.discounted ?: cost.full ?: return false
+            val required = cost.discounted ?: cost.withoutTrials ?: return false
             return balance < required
         }
 

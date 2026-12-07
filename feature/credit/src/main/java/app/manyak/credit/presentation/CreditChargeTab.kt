@@ -13,16 +13,25 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.credit.R
 import app.manyak.designsystem.theme.ManyakTheme
 
-/** 이프 충전의 두 탭. 이프를 얻는 수단은 무료 충전이, 쓰고 받은 기록은 내역이 맡는다. */
+/** 이프 충전의 세 탭. 결제로 얻는 수단은 구매가, 결제 없이 얻는 수단은 무료 충전이, 쓰고 받은 기록은 내역이 맡는다. */
 internal enum class CreditChargeTab(
     val labelRes: Int,
 ) {
+    PURCHASE(R.string.credit_charge_tab_purchase),
     FREE(R.string.credit_charge_tab_free),
     HISTORY(R.string.credit_charge_history),
 }
+
+internal fun CreditChargeInitialTab.toTab(): CreditChargeTab =
+    when (this) {
+        CreditChargeInitialTab.PURCHASE -> CreditChargeTab.PURCHASE
+        CreditChargeInitialTab.FREE -> CreditChargeTab.FREE
+        CreditChargeInitialTab.HISTORY -> CreditChargeTab.HISTORY
+    }
 
 /** 퍼널의 카테고리 탭과 같은 밑줄 탭이다. 누르면 라벨 색과 표시선이 곧바로 바뀌므로 리플은 끈다. */
 @OptIn(ExperimentalMaterial3Api::class)

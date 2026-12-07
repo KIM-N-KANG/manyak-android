@@ -58,10 +58,12 @@ import app.manyak.designsystem.R as DesignsystemR
  * @param modelName 지금 고른 모델 이름. AI 응답 줄 옆에 보조 글씨로 붙는다.
  * @param longResponseEnabled 긴 응답이 켜져 있으면 모델 이름 뒤에 함께 적는다. 비용은 바뀌지 않는다.
  * @param modelCode 지금 고른 모델 코드. 턴 체험은 체험 모델에만 적용한다.
+ * @param promotionTurnCost 진행 중인 프로모션의 턴 가격. 있으면 정가에 취소선을 긋고 이 가격을 보인다.
  */
 @Composable
 internal fun ChatTurnCostButton(
     turnCost: Long?,
+    promotionTurnCost: Long?,
     realtimeImageEnabled: Boolean,
     modelName: String?,
     longResponseEnabled: Boolean,
@@ -70,7 +72,7 @@ internal fun ChatTurnCostButton(
 ) {
     val policy = LocalCreditPolicy.current
     val trials = LocalTrials.current
-    val cost = chatTurnCost(turnCost, modelCode, policy, trials, realtimeImageEnabled)
+    val cost = chatTurnCost(turnCost, modelCode, policy, trials, realtimeImageEnabled, promotionTurnCost)
     var open by rememberSaveable { mutableStateOf(false) }
     Box(modifier = modifier) {
         Row(
@@ -83,6 +85,8 @@ internal fun ChatTurnCostButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CreditAmountText(
+                // 아이콘을 먼저 재고 수치가 남은 폭을 받는다.
+                modifier = Modifier.weight(1f, fill = false),
                 amount = stringResource(ChatR.string.chat_composer_turn_credit_cost, creditAmountText(cost.discounted)),
                 fullAmount = cost.full?.takeIf { cost.isDiscounted }?.let(::creditAmountText),
                 pending = cost.discounted == null,
@@ -102,6 +106,7 @@ internal fun ChatTurnCostButton(
             onDismiss = { open = false },
             cost = cost,
             turnCost = turnCost,
+            promotionTurnCost = promotionTurnCost,
             policy = policy,
             trials = trials,
             realtimeImageEnabled = realtimeImageEnabled,
@@ -119,6 +124,7 @@ private fun ChatTurnCostPopover(
     onDismiss: () -> Unit,
     cost: ChatTurnCost,
     turnCost: Long?,
+    promotionTurnCost: Long?,
     policy: CreditPolicy?,
     trials: Trials?,
     realtimeImageEnabled: Boolean,
@@ -139,6 +145,7 @@ private fun ChatTurnCostPopover(
         ChatTurnCostPanel(
             cost = cost,
             turnCost = turnCost,
+            promotionTurnCost = promotionTurnCost,
             policy = policy,
             trials = trials,
             realtimeImageEnabled = realtimeImageEnabled,
@@ -172,6 +179,7 @@ private class AboveEndPositionProvider(
 private fun ChatTurnCostPanel(
     cost: ChatTurnCost,
     turnCost: Long?,
+    promotionTurnCost: Long?,
     policy: CreditPolicy?,
     trials: Trials?,
     realtimeImageEnabled: Boolean,
@@ -207,7 +215,8 @@ private fun ChatTurnCostPanel(
                     }
                 },
             cost = turnCost,
-            trial = trials?.chatTurnFor(modelCode),
+            promotionCost = promotionTurnCost,
+            trial = trials?.chatTurnFor(modelCode, promotionTurnCost ?: turnCost),
         )
         if (realtimeImageEnabled) {
             CostRow(
@@ -259,8 +268,9 @@ private fun TotalRow(
 }
 
 /**
- * 비용 내역 한 줄. 라벨 아래에 남은 무료 체험을 적고, 체험이 남은 항목은 정가에 취소선을 긋고 0 을 보인다.
- * 체험 줄은 브랜드 색으로 금액과 이어 읽히게 하고, 체험을 다 쓴 항목은 정가만 보이면 되므로 그리지 않는다.
+ * 비용 내역 한 줄. 라벨 아래에 남은 무료 체험을 적고, 체험이 남은 항목은 정가에 취소선을 긋고 0 을, 프로모션
+ * 중인 항목은 정가에 취소선을 긋고 프로모션 가격을 보인다. 체험 줄은 브랜드 색으로 금액과 이어 읽히게 하고,
+ * 체험을 다 쓴 항목은 적용가만 보이면 되므로 그리지 않는다.
  */
 @Composable
 private fun CostRow(
@@ -269,8 +279,11 @@ private fun CostRow(
     trial: TrialUsage?,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    promotionCost: Long? = null,
 ) {
     val isFree = trial?.isFree == true
+    val applied = appliedCost(cost, trial, promotionCost)
+    val isDiscounted = cost != null && applied != null && applied < cost
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.component),
@@ -301,7 +314,7 @@ private fun CostRow(
             horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isFree) {
+            if (isDiscounted) {
                 Text(
                     text = creditAmountText(cost),
                     style = ManyakTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough),
@@ -309,11 +322,7 @@ private fun CostRow(
                 )
             }
             Text(
-                text =
-                    stringResource(
-                        ChatR.string.chat_composer_turn_credit_cost,
-                        creditAmountText(if (isFree) 0 else cost),
-                    ),
+                text = stringResource(ChatR.string.chat_composer_turn_credit_cost, creditAmountText(applied)),
                 style = ManyakTheme.typography.bodyMedium,
                 color = ManyakTheme.colors.text,
             )
@@ -342,12 +351,33 @@ private fun ChatTurnCostPanelPreview() {
         ChatTurnCostPanel(
             cost = chatTurnCost(50, CHAT_TRIAL_MODEL_CODE, policy, trials, withRealtimeImage = true),
             turnCost = 50,
+            promotionTurnCost = null,
             policy = policy,
             trials = trials,
             realtimeImageEnabled = true,
             modelName = "라이트",
             longResponseEnabled = true,
             modelCode = CHAT_TRIAL_MODEL_CODE,
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "이프 안내, 프로모션 진행 중")
+@Composable
+private fun ChatTurnCostPanelPromotionPreview() {
+    ManyakTheme(darkTheme = false) {
+        val trials = Trials(chatTurn = TrialUsage(used = 2, limit = 5), chatImage = TrialUsage(used = 5, limit = 5))
+        val policy = CreditPolicy(chatImageCost = 30)
+        ChatTurnCostPanel(
+            cost = chatTurnCost(50, "AURORA", policy, trials, withRealtimeImage = false, promotionTurnCost = 30),
+            turnCost = 50,
+            promotionTurnCost = 30,
+            policy = policy,
+            trials = trials,
+            realtimeImageEnabled = false,
+            modelName = "오로라",
+            longResponseEnabled = false,
+            modelCode = "AURORA",
         )
     }
 }

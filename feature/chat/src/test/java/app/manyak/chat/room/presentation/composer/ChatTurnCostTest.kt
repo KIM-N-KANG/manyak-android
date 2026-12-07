@@ -68,8 +68,43 @@ class ChatTurnCostTest {
     @Test
     fun `체험 모델이 아니면 턴 잔여를 몰라도 적용가를 정한다`() {
         assertEquals(ChatTurnCost(50, 50), chatTurnCost(50, "AURORA", policy, null, withRealtimeImage = false))
-        assertEquals(null, Trials(chatTurn = left).chatTurnFor("AURORA"))
-        assertEquals(left, Trials(chatTurn = left).chatTurnFor(LITE))
+        assertEquals(null, Trials(chatTurn = left).chatTurnFor("AURORA", 50))
+        assertEquals(left, Trials(chatTurn = left).chatTurnFor(LITE, 20))
+    }
+
+    @Test
+    fun `프로모션이 진행 중이면 정가에 취소선을 긋고 프로모션 가격을 낸다`() {
+        val cost =
+            chatTurnCost(
+                50,
+                "AURORA",
+                policy,
+                Trials(chatTurn = left, chatImage = spent),
+                withRealtimeImage = true,
+                promotionTurnCost = 30,
+            )
+        assertEquals(ChatTurnCost(full = 110, discounted = 90, withoutTrials = 90), cost)
+        assertEquals(true, cost.isDiscounted)
+    }
+
+    @Test
+    fun `체험 모델의 프로모션 가격에도 남은 턴 체험을 쓴다`() {
+        val trials = Trials(chatTurn = left)
+        val cost = chatTurnCost(20, LITE, policy, trials, withRealtimeImage = false, promotionTurnCost = 10)
+        assertEquals(ChatTurnCost(full = 20, discounted = 0, withoutTrials = 10), cost)
+    }
+
+    @Test
+    fun `프로모션으로 0 이 된 턴은 체험을 쓰지 않아 잔여를 몰라도 0 이다`() {
+        val cost = chatTurnCost(20, LITE, policy, null, withRealtimeImage = false, promotionTurnCost = 0)
+        assertEquals(ChatTurnCost(full = 20, discounted = 0, withoutTrials = 0), cost)
+        assertEquals(null, Trials(chatTurn = left).chatTurnFor(LITE, 0))
+    }
+
+    @Test
+    fun `잔여를 못 받아도 체험 전 비용은 프로모션 가격으로 정한다`() {
+        val cost = chatTurnCost(20, LITE, policy, null, withRealtimeImage = false, promotionTurnCost = 10)
+        assertEquals(ChatTurnCost(full = 20, discounted = null, withoutTrials = 10), cost)
     }
 
     @Test
@@ -95,5 +130,25 @@ class ChatTurnCostTest {
         assertEquals(2L, left.remaining)
         assertEquals(0L, TrialUsage(used = 4, limit = 3).remaining)
         assertEquals(null, TrialUsage(used = 4, limit = null).remaining)
+    }
+
+    @Test
+    fun `비용 안내 한 줄은 프로모션만 있으면 프로모션 가격`() {
+        assertEquals(10L, appliedCost(cost = 20, trial = spent, promotionCost = 10))
+    }
+
+    @Test
+    fun `비용 안내 한 줄은 무료 체험이 남으면 프로모션이 있어도 0`() {
+        assertEquals(0L, appliedCost(cost = 20, trial = left, promotionCost = 10))
+    }
+
+    @Test
+    fun `비용 안내 한 줄은 0 이프 프로모션이면 0`() {
+        assertEquals(0L, appliedCost(cost = 20, trial = null, promotionCost = 0))
+    }
+
+    @Test
+    fun `비용 안내 한 줄은 할인이 없으면 정가`() {
+        assertEquals(20L, appliedCost(cost = 20, trial = spent, promotionCost = null))
     }
 }
