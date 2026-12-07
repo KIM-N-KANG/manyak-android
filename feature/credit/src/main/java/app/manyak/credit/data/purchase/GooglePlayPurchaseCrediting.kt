@@ -1,5 +1,9 @@
 package app.manyak.credit.data.purchase
 
+import app.manyak.analytics.domain.Analytics
+import app.manyak.analytics.entity.AnalyticsEvent
+import app.manyak.analytics.entity.CreditPurchaseFailure
+import app.manyak.analytics.entity.CreditPurchaseSource
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.domain.user.UserProfileRepository
@@ -19,16 +23,20 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Google Play 결제 완료 구매를 서버에 적립한다.
+ * Google Play 결제를 시작하고 결제 완료 구매를 서버에 적립한다.
  *
  * 적립 요청은 같은 토큰을 다시 보내도 같은 주문으로 끝나므로, 응답을 받지 못하면 같은 본문을 다시
  * 보낸다. 다만 같은 토큰을 동시에 두 번 보내지는 않는다.
+ *
+ * 구매 분석 이벤트도 여기서 보낸다. 결제 결과, 결제 대기 뒤 완료, 재전송이 모두 이 객체를 지나므로
+ * 구매 탭을 떠난 뒤 끝난 적립도 세고, 같은 거래의 완료를 한 번만 보낼 수 있다.
  */
 @Singleton
 class GooglePlayPurchaseCrediting
@@ -38,12 +46,44 @@ class GooglePlayPurchaseCrediting
         private val repository: CreditPurchaseRepository,
         private val profileRepository: UserProfileRepository,
         private val rejected: RejectedPurchaseStore,
+        private val analytics: Analytics,
     ) : PurchaseCrediting {
         private val outcomeFlow = MutableSharedFlow<PurchaseOutcome>(extraBufferCapacity = OUTCOME_BUFFER)
 
         override val outcomes: Flow<PurchaseOutcome> = outcomeFlow.asSharedFlow()
 
         private val inFlight = ConcurrentHashMap.newKeySet<String>()
+
+        /** 결과를 기다리는 결제. 결제 결과가 오면 비운다. */
+        private val attempt = AtomicReference<Attempt?>(null)
+
+        /** 이 실행의 결제로 받아 첫 적립 결과를 아직 내지 않은 구매. 그 결과만 결제의 끝 이벤트가 된다. */
+        private val purchasedHere = ConcurrentHashMap.newKeySet<String>()
+
+        /** 이 실행에서 적립된 구매. Google Play 조회에 잠시 남아 다시 보내도 완료 이벤트는 한 번이다. */
+        private val credited = ConcurrentHashMap.newKeySet<String>()
+
+        /** 결제 대기로 끝난 구매. 승인되어 오면 그사이 연 같은 상품의 결제와 헷갈리지 않게 재전송으로 센다. */
+        private val pendingApproval = ConcurrentHashMap.newKeySet<String>()
+
+        override suspend fun launchPurchase(
+            productId: String,
+            memberId: String,
+        ): Boolean {
+            val launching = Attempt(productId, purchaseAccountIdOf(memberId))
+            attempt.set(launching)
+            analytics.track(AnalyticsEvent.CreditPurchaseRequested(productId))
+            var launched = false
+            try {
+                launched = store.launchPurchase(productId, launching.accountId)
+            } finally {
+                // 연결을 기다리다 화면을 떠나 취소돼도 결제 화면을 띄우지 못한 것과 같다.
+                if (!launched && attempt.compareAndSet(launching, null)) {
+                    analytics.track(AnalyticsEvent.CreditPurchaseFailed(productId, CreditPurchaseFailure.STORE_ERROR))
+                }
+            }
+            return launched
+        }
 
         override suspend fun serve(
             memberId: String,
@@ -64,15 +104,40 @@ class GooglePlayPurchaseCrediting
             when (result) {
                 is StorePurchaseResult.Purchased -> {
                     val sendable = result.purchases.filter { it.isSendableFor(accountId) }
-                    if (sendable.isEmpty()) outcomeFlow.emit(PurchaseOutcome.Rejected)
-                    sendable.forEach { send(it) }
+                    if (sendable.isEmpty()) {
+                        // 다른 회원의 구매는 이 회원의 이벤트로 보내지 않는다.
+                        result.purchases.forEach { takeAttempt(accountId, it) }
+                        outcomeFlow.emit(PurchaseOutcome.Rejected)
+                    }
+                    sendable.forEach { purchase ->
+                        // 결제 대기였다가 승인된 구매처럼 기다리던 결제가 없으면 재전송으로 센다.
+                        if (takeAttempt(accountId, purchase) != null) {
+                            purchasedHere.add(purchase.purchaseToken)
+                        }
+                        send(purchase)
+                    }
                 }
 
-                StorePurchaseResult.Pending -> outcomeFlow.emit(PurchaseOutcome.Pending)
-                StorePurchaseResult.Cancelled -> outcomeFlow.emit(PurchaseOutcome.Cancelled)
-                StorePurchaseResult.Failed -> outcomeFlow.emit(PurchaseOutcome.Failed)
-                // 같은 상품의 적립 전 구매가 남아 있다. 새로 결제하지 않고 남은 구매를 보낸다.
+                is StorePurchaseResult.Pending -> {
+                    pendingApproval.addAll(result.purchaseTokens)
+                    failAttempt(accountId, CreditPurchaseFailure.PENDING)
+                    outcomeFlow.emit(PurchaseOutcome.Pending)
+                }
+
+                StorePurchaseResult.Cancelled -> {
+                    failAttempt(accountId, CreditPurchaseFailure.CANCELED)
+                    outcomeFlow.emit(PurchaseOutcome.Cancelled)
+                }
+
+                StorePurchaseResult.Failed -> {
+                    failAttempt(accountId, CreditPurchaseFailure.STORE_ERROR)
+                    outcomeFlow.emit(PurchaseOutcome.Failed)
+                }
+
+                // 같은 상품의 적립 전 구매가 남아 있다. 새로 결제하지 않고 남은 구매를 보낸다. 이번 결제는
+                // 스토어 오류로 끝났고, 남은 구매는 이전 결제라 적립되면 재전송으로 센다.
                 StorePurchaseResult.AlreadyOwned -> {
+                    failAttempt(accountId, CreditPurchaseFailure.STORE_ERROR)
                     val purchased = store.purchasedPurchases()
                     val sendable = purchased?.filter { it.isSendableFor(accountId) }.orEmpty()
                     when {
@@ -92,18 +157,43 @@ class GooglePlayPurchaseCrediting
             store.purchasedPurchases()?.filter { it.isSendableFor(accountId) }?.forEach { send(it) }
         }
 
+        /**
+         * 기다리던 결제를 꺼낸다. [purchase]를 주면 그 상품의 결제일 때만 꺼내고, 결제 대기였다가 승인된
+         * 구매면 그사이 연 같은 상품의 결제를 남겨 둔다. 다른 회원이 연 결제는 꺼내기만 하고 돌려주지 않는다.
+         */
+        private fun takeAttempt(
+            accountId: String,
+            purchase: StorePurchase? = null,
+        ): Attempt? {
+            val approvedLater = purchase != null && pendingApproval.remove(purchase.purchaseToken)
+            val waiting = attempt.get()
+            val sameProduct = purchase == null || waiting?.productId == purchase.productId
+            val matches = waiting != null && !approvedLater && sameProduct
+            if (!matches || !attempt.compareAndSet(waiting, null)) return null
+            return waiting?.takeIf { it.accountId == accountId }
+        }
+
+        private fun failAttempt(
+            accountId: String,
+            reason: CreditPurchaseFailure,
+        ) {
+            takeAttempt(accountId)?.let { analytics.track(AnalyticsEvent.CreditPurchaseFailed(it.productId, reason)) }
+        }
+
         /** 다른 회원이 결제한 구매와 이미 거절된 구매는 보내지 않는다. */
         private fun StorePurchase.isSendableFor(accountId: String): Boolean =
             (this.accountId == null || this.accountId == accountId) && !rejected.contains(purchaseToken)
 
-        /** 같은 구매를 이미 보내는 중이면 그쪽이 결과를 낸다. */
+        /** 같은 구매를 이미 보내는 중이면 그쪽이 결과와 이벤트를 낸다. */
         private fun CoroutineScope.send(purchase: StorePurchase) {
             if (!inFlight.add(purchase.purchaseToken)) return
             launch {
                 try {
-                    sendUntilSettled(purchase)
+                    report(purchase, sendUntilSettled(purchase))
                 } finally {
                     inFlight.remove(purchase.purchaseToken)
+                    // 회원이 바뀌어 멈춘 결제는 끝 이벤트가 없고, 원래 회원이 돌아와 적립되면 재전송이다.
+                    purchasedHere.remove(purchase.purchaseToken)
                 }
             }
         }
@@ -112,16 +202,16 @@ class GooglePlayPurchaseCrediting
          * 응답을 받을 때까지 간격을 늘려 가며 다시 보낸다. 끝까지 받지 못하면 멈추고 다음 재전송
          * 시점(포그라운드 복귀, 앱 시작)에 다시 보낸다.
          */
-        private suspend fun sendUntilSettled(purchase: StorePurchase) {
+        private suspend fun sendUntilSettled(purchase: StorePurchase): CreditResult {
             var backoff = INITIAL_BACKOFF
-            repeat(MAX_ATTEMPTS) { attempt ->
+            repeat(MAX_ATTEMPTS) { round ->
                 val result = repository.creditGooglePlayPurchase(purchase.productId, purchase.purchaseToken)
                 val error =
                     when (result) {
                         is DomainResult.Success -> {
                             outcomeFlow.emit(PurchaseOutcome.Credited(purchase.productId))
                             profileRepository.refresh()
-                            return
+                            return CreditResult.CREDITED
                         }
 
                         is DomainResult.Failure -> result.error
@@ -130,25 +220,64 @@ class GooglePlayPurchaseCrediting
                     Settlement.REJECTED -> {
                         rejected.add(purchase.purchaseToken)
                         outcomeFlow.emit(PurchaseOutcome.Rejected)
-                        return
+                        return CreditResult.REJECTED
                     }
 
                     // 세션 종료 흐름이 맡는다. 다음 회원 세션에서 다시 보낸다.
                     Settlement.STOP -> {
                         outcomeFlow.emit(PurchaseOutcome.Failed)
-                        return
+                        return CreditResult.SESSION_ENDING
                     }
 
                     Settlement.RETRY -> {
-                        if (attempt == 0) outcomeFlow.emit(PurchaseOutcome.Confirming)
-                        if (attempt < MAX_ATTEMPTS - 1) {
+                        if (round == 0) outcomeFlow.emit(PurchaseOutcome.Confirming)
+                        if (round < MAX_ATTEMPTS - 1) {
                             delay(backoff)
                             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
                         }
                     }
                 }
             }
+            return CreditResult.UNCONFIRMED
         }
+
+        /** 적립 요청 하나가 끝난 결과를 분석 이벤트로 보낸다. 실패는 이 실행의 결제가 처음 보낸 적립에서만 보낸다. */
+        private fun report(
+            purchase: StorePurchase,
+            result: CreditResult,
+        ) {
+            val fromPurchase = purchasedHere.remove(purchase.purchaseToken)
+            val event =
+                when (result) {
+                    CreditResult.CREDITED -> {
+                        val source = if (fromPurchase) CreditPurchaseSource.PURCHASE else CreditPurchaseSource.RESEND
+                        AnalyticsEvent
+                            .CreditPurchaseSucceeded(purchase.productId, source)
+                            .takeIf { credited.add(purchase.purchaseToken) }
+                    }
+
+                    CreditResult.REJECTED ->
+                        AnalyticsEvent
+                            .CreditPurchaseFailed(purchase.productId, CreditPurchaseFailure.REJECTED)
+                            .takeIf { fromPurchase }
+
+                    CreditResult.UNCONFIRMED ->
+                        AnalyticsEvent
+                            .CreditPurchaseFailed(purchase.productId, CreditPurchaseFailure.UNCONFIRMED)
+                            .takeIf { fromPurchase }
+
+                    // 인증이 끝나 로그아웃으로 이어진다. 회원이 바뀐 결제처럼 끝 이벤트를 보내지 않는다.
+                    CreditResult.SESSION_ENDING -> null
+                }
+            event?.let(analytics::track)
+        }
+
+        private data class Attempt(
+            val productId: String,
+            val accountId: String,
+        )
+
+        private enum class CreditResult { CREDITED, REJECTED, UNCONFIRMED, SESSION_ENDING }
 
         private enum class Settlement { RETRY, REJECTED, STOP }
 

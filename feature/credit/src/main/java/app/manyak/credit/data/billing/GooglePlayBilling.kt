@@ -161,10 +161,10 @@ class GooglePlayBilling
             when (billingResult.responseCode) {
                 BillingResponseCode.OK -> {
                     val purchased = purchases.orEmpty().filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                    val pending = purchases.orEmpty().filter { it.purchaseState == Purchase.PurchaseState.PENDING }
                     when {
                         purchased.isNotEmpty() -> StorePurchaseResult.Purchased(purchased.map(::storePurchaseOf))
-                        purchases.orEmpty().any { it.purchaseState == Purchase.PurchaseState.PENDING } ->
-                            StorePurchaseResult.Pending
+                        pending.isNotEmpty() -> StorePurchaseResult.Pending(pending.map { it.purchaseToken })
                         else -> StorePurchaseResult.Failed
                     }
                 }
