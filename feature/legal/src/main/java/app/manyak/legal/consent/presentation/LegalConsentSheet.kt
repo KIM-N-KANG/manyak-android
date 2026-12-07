@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.manyak.common.entity.consent.ConsentItem
@@ -82,11 +84,7 @@ private fun LegalConsentContent(
     ) {
         when (state.phase) {
             LegalConsentPhase.REQUIRED -> {
-                Text(
-                    text = stringResource(LegalR.string.consent_title),
-                    style = ManyakTheme.typography.titleLarge,
-                    color = ManyakTheme.colors.text,
-                )
+                ConsentHeading(isNewSignup = state.isNewSignup)
                 ConsentItems(state = state, onIntent = onIntent)
                 Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
                     state.notice?.let { notice ->
@@ -154,13 +152,15 @@ private fun ConsentItems(
                 },
             )
         }
-        ConsentRow(
-            label = stringResource(LegalR.string.consent_item_marketing),
-            description = stringResource(LegalR.string.consent_item_marketing_description),
-            isChecked = state.marketingOptIn,
-            enabled = !state.isLocked,
-            onToggle = { onIntent(LegalConsentIntent.ToggleMarketing) },
-        )
+        if (state.offersMarketing) {
+            ConsentRow(
+                label = stringResource(LegalR.string.consent_item_marketing),
+                description = stringResource(LegalR.string.consent_item_marketing_description),
+                isChecked = state.marketingOptIn,
+                enabled = !state.isLocked,
+                onToggle = { onIntent(LegalConsentIntent.ToggleMarketing) },
+            )
+        }
     }
 }
 
@@ -357,23 +357,28 @@ private fun LegalConsentNotice.messageRes(): Int =
         LegalConsentNotice.VERSION_MISMATCH -> LegalR.string.consent_error_version_mismatch
     }
 
-@Preview(name = "필수 동의 · 라이트")
-@Composable
-private fun LegalConsentSheetPreview() {
-    ManyakTheme(darkTheme = false) {
-        LegalConsentContent(
-            state =
-                LegalConsentUiState(
-                    phase = LegalConsentPhase.REQUIRED,
-                    required =
-                        listOf(
-                            RequiredConsent(ConsentItem.AGE14, "1"),
-                            RequiredConsent(ConsentItem.TERMS, "v1"),
-                            RequiredConsent(ConsentItem.PRIVACY, "v1"),
-                        ),
-                    checked = setOf(ConsentItem.TERMS),
+private class LegalConsentPreviewStates : PreviewParameterProvider<LegalConsentUiState> {
+    private val reconsent =
+        LegalConsentUiState(
+            phase = LegalConsentPhase.REQUIRED,
+            required =
+                listOf(
+                    RequiredConsent(ConsentItem.AGE14, "1"),
+                    RequiredConsent(ConsentItem.TERMS, "v1"),
+                    RequiredConsent(ConsentItem.PRIVACY, "v1"),
                 ),
-            onIntent = {},
+            checked = setOf(ConsentItem.TERMS),
         )
+
+    override val values = sequenceOf(reconsent.copy(isSignup = true, isNewUser = true), reconsent)
+}
+
+@Preview(name = "신규 가입 동의와 재동의")
+@Composable
+private fun LegalConsentSheetPreview(
+    @PreviewParameter(LegalConsentPreviewStates::class) state: LegalConsentUiState,
+) {
+    ManyakTheme(darkTheme = false) {
+        LegalConsentContent(state = state, onIntent = {})
     }
 }

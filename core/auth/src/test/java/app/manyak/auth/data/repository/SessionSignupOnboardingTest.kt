@@ -92,6 +92,19 @@ class SessionSignupOnboardingTest {
         }
 
     @Test
+    fun `consent required login of an existing member waits as a reconsent`() =
+        runTest {
+            val fixture = SignupFixture(backgroundScope, isNewUser = false, consentRequired = true)
+
+            fixture.repository.signIn(AuthProvider.GOOGLE)
+
+            assertEquals(
+                PendingSignup(listOf(RequiredConsent(ConsentItem.TERMS, "v1.4")), isNewUser = false),
+                fixture.pending,
+            )
+        }
+
+    @Test
     fun `completing signup sends the consent code and opens the member session`() =
         runTest {
             val fixture = SignupFixture(backgroundScope, isNewUser = true, consentRequired = true)
@@ -261,6 +274,7 @@ private class SignupAuthApi(
                 SocialAuthResponseDto(
                     status = "CONSENT_REQUIRED",
                     consentToken = "consent-code",
+                    isNewUser = token.isNewUser,
                     consents =
                         SignupConsentsDto(
                             terms = ConsentStatusDto("v1.4", needsConsent = true),

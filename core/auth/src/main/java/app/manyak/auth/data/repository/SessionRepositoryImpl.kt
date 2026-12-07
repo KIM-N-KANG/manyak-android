@@ -222,7 +222,7 @@ class SessionRepositoryImpl
             val required = started.consents?.requiredOrNull()?.takeIf(List<*>::isNotEmpty) ?: return null
             return gate.commit(work) {
                 consentToken = token
-                pending.value = PendingSignup(required)
+                pending.value = PendingSignup(required, isNewUser = started.isNewUser != false)
                 // 직전 가입의 만료 안내가 새 시트 뒤에 남지 않게 지운다.
                 stateHolder.clearNotice()
                 DomainResult.Success(SignInOutcome.ConsentRequired)

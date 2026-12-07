@@ -67,7 +67,7 @@ data class LegalConsentUiState(
     val checked: Set<ConsentItem> = emptySet(),
     /** 선택 항목인 광고 알림 수신 동의. 필수 항목과 함께 체크만 받고 저장은 알림 기능이 한다. */
     val marketingOptIn: Boolean = false,
-    /** 제출이 성공한 시점의 선택 항목 값. 루트가 알림 기능에 넘긴 뒤 비운다. */
+    /** 가입 제출이 성공한 시점의 선택 항목 값. 루트가 알림 기능에 넘긴 뒤 비운다. */
     val marketingAnswer: Boolean? = null,
     val isSubmitting: Boolean = false,
     val isLoggingOut: Boolean = false,
@@ -75,12 +75,20 @@ data class LegalConsentUiState(
     val viewingDocument: LegalDocument? = null,
     /** 로그인 중 가입 대기의 동의인가. 계정과 세션이 아직 없어 뒤로가기는 로그아웃이 아니라 가입 취소다. */
     val isSignup: Boolean = false,
+    /** 가입 대기에서 계정이 아직 없는가. 계정이 있는 회원의 가입 대기는 재동의다. */
+    val isNewUser: Boolean = false,
 ) {
     val isSatisfied: Boolean get() = phase == LegalConsentPhase.SATISFIED
     val isSheetVisible: Boolean
         get() = phase in setOf(LegalConsentPhase.REQUIRED, LegalConsentPhase.LOAD_FAILED, LegalConsentPhase.FORBIDDEN)
     val isEveryRequiredChecked: Boolean get() = required.isNotEmpty() && required.all { it.item in checked }
-    val isAllChecked: Boolean get() = isEveryRequiredChecked && marketingOptIn
+
+    /** 신규 가입의 동의인가. 회원 동의와 계정이 있는 회원의 가입 대기는 재동의다. */
+    val isNewSignup: Boolean get() = isSignup && isNewUser
+
+    /** 선택 항목은 신규 가입에서만 받는다. 재동의에서 받으면 체크하지 않은 회원의 광고 동의가 거절로 덮인다. */
+    val offersMarketing: Boolean get() = isNewSignup
+    val isAllChecked: Boolean get() = isEveryRequiredChecked && (marketingOptIn || !offersMarketing)
     val isLocked: Boolean get() = isSubmitting || isLoggingOut
 }
 
@@ -106,9 +114,7 @@ sealed interface LegalConsentEvent {
         val notice: LegalConsentNotice,
     ) : LegalConsentEvent
 
-    data class Satisfied(
-        val marketingAnswer: Boolean,
-    ) : LegalConsentEvent
+    data object Satisfied : LegalConsentEvent
 
     data object MarketingAnswerConsumed : LegalConsentEvent
 
@@ -124,9 +130,9 @@ sealed interface LegalConsentEvent {
         val signup: PendingSignup,
     ) : LegalConsentEvent
 
-    /** 가입이 완료돼 세션이 열렸다. 회원 동의 조회가 이어지는 동안 선택 항목의 답을 들고 간다. */
+    /** 가입이 완료돼 세션이 열렸다. 회원 동의 조회가 이어지는 동안 선택 항목의 답을 들고 간다. 재동의면 답이 없다. */
     data class SignupCompleted(
-        val marketingAnswer: Boolean,
+        val marketingAnswer: Boolean?,
     ) : LegalConsentEvent
 }
 
@@ -186,7 +192,8 @@ class LegalConsentViewModel
             when (intent) {
                 is LegalConsentIntent.Toggle -> toggle(state, intent.item)
                 LegalConsentIntent.ToggleAll -> toggleAll(state)
-                LegalConsentIntent.ToggleMarketing -> setChecked(state, state.checked, !state.marketingOptIn)
+                LegalConsentIntent.ToggleMarketing ->
+                    if (state.offersMarketing) setChecked(state, state.checked, !state.marketingOptIn)
                 LegalConsentIntent.Submit -> submit(state)
                 LegalConsentIntent.Retry -> if (state.phase == LegalConsentPhase.LOAD_FAILED) load()
                 is LegalConsentIntent.OpenDocument -> openDocument(state, intent.document)
@@ -201,7 +208,8 @@ class LegalConsentViewModel
             event: LegalConsentEvent,
         ): LegalConsentUiState =
             when (event) {
-                LegalConsentEvent.Loading -> state.copy(phase = LegalConsentPhase.CHECKING, isSignup = false)
+                LegalConsentEvent.Loading ->
+                    state.copy(phase = LegalConsentPhase.CHECKING, isSignup = false, isNewUser = false)
                 // 필요 항목이 바뀌었을 수 있어 체크는 항상 새로 받는다. 알림은 제출이 다시 시작될 때 지운다.
                 is LegalConsentEvent.Loaded ->
                     state.copy(
@@ -217,8 +225,9 @@ class LegalConsentViewModel
                 LegalConsentEvent.Forbidden -> LegalConsentUiState(phase = LegalConsentPhase.FORBIDDEN)
                 LegalConsentEvent.SubmitStarted -> state.copy(isSubmitting = true, notice = null)
                 is LegalConsentEvent.SubmitFailed -> state.copy(isSubmitting = false, notice = event.notice)
-                is LegalConsentEvent.Satisfied ->
-                    LegalConsentUiState(phase = LegalConsentPhase.SATISFIED, marketingAnswer = event.marketingAnswer)
+                // 재동의는 선택 항목 답을 만들지 않는다. 가입 직후 아직 넘기지 않은 답만 남긴다.
+                LegalConsentEvent.Satisfied ->
+                    LegalConsentUiState(phase = LegalConsentPhase.SATISFIED, marketingAnswer = state.marketingAnswer)
                 LegalConsentEvent.LoggingOut -> state.copy(isLoggingOut = true)
                 is LegalConsentEvent.DocumentChanged -> state.copy(viewingDocument = event.document)
                 LegalConsentEvent.Reset -> LegalConsentUiState()
@@ -238,6 +247,7 @@ class LegalConsentViewModel
                         phase = LegalConsentPhase.REQUIRED,
                         required = event.signup.required,
                         isSignup = true,
+                        isNewUser = event.signup.isNewUser,
                     )
                 // 회원 조회 결과보다 늦게 와도 잠금을 푼다. 조회가 실패하면 다시 시도를 눌러야 한다.
                 is LegalConsentEvent.SignupCompleted ->
@@ -270,7 +280,11 @@ class LegalConsentViewModel
 
         private suspend fun toggleAll(state: LegalConsentUiState) {
             val turnOn = !state.isAllChecked
-            setChecked(state, if (turnOn) state.required.map { it.item }.toSet() else emptySet(), turnOn)
+            setChecked(
+                state,
+                if (turnOn) state.required.map { it.item }.toSet() else emptySet(),
+                turnOn && state.offersMarketing,
+            )
         }
 
         private suspend fun setChecked(
@@ -294,11 +308,11 @@ class LegalConsentViewModel
             if (state.isLocked || !state.isEveryRequiredChecked) return
             dispatchEvent(LegalConsentEvent.SubmitStarted)
             val versions = state.required.associate { it.item to it.requiredVersion }
-            if (state.isSignup) return completeSignup(versions, state.marketingOptIn)
+            if (state.isSignup) return completeSignup(versions, state.marketingOptIn.takeIf { state.offersMarketing })
             when (val result = consentRepository.record(versions)) {
                 is DomainResult.Success ->
                     if (result.value.isSatisfied) {
-                        dispatchEvent(LegalConsentEvent.Satisfied(state.marketingOptIn))
+                        dispatchEvent(LegalConsentEvent.Satisfied)
                     } else {
                         // 기록은 됐지만 다른 항목의 요구 버전이 바뀌었다. 같은 시트에서 다시 받는다.
                         dispatchEvent(LegalConsentEvent.SubmitFailed(LegalConsentNotice.VERSION_MISMATCH))
@@ -323,10 +337,10 @@ class LegalConsentViewModel
          */
         private suspend fun completeSignup(
             versions: Map<ConsentItem, String>,
-            marketingOptIn: Boolean,
+            marketingAnswer: Boolean?,
         ) {
             when (signupRepository.completeSignup(versions)) {
-                is DomainResult.Success -> dispatchEvent(LegalConsentEvent.SignupCompleted(marketingOptIn))
+                is DomainResult.Success -> dispatchEvent(LegalConsentEvent.SignupCompleted(marketingAnswer))
                 is DomainResult.Failure ->
                     if (signupRepository.pendingSignup.value != null) {
                         dispatchEvent(LegalConsentEvent.SubmitFailed(LegalConsentNotice.RETRYABLE))

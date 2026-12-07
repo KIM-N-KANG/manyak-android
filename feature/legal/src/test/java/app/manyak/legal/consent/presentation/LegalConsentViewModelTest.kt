@@ -92,10 +92,36 @@ class LegalConsentViewModelTest {
         }
 
     @Test
-    fun `전체 동의는 선택 항목까지 켜고 필수만 모두 켜면 제출할 수 있다`() =
+    fun `재동의는 선택 항목을 받지 않고 전체 동의가 필수 항목만 켠다`() =
         runTest {
             val viewModel = consentViewModel(FakeConsents(ALL_REQUIRED), FakeSession())
             advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.offersMarketing)
+
+            viewModel.onIntent(LegalConsentIntent.ToggleAll)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isAllChecked)
+            assertFalse(viewModel.uiState.value.marketingOptIn)
+
+            viewModel.onIntent(LegalConsentIntent.ToggleMarketing)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.marketingOptIn)
+            assertTrue(viewModel.uiState.value.isAllChecked)
+
+            viewModel.onIntent(LegalConsentIntent.Toggle(ConsentItem.AGE14))
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isEveryRequiredChecked)
+            assertFalse(viewModel.uiState.value.isAllChecked)
+        }
+
+    @Test
+    fun `가입 동의의 전체 동의는 선택 항목까지 켜고 필수만 모두 켜면 제출할 수 있다`() =
+        runTest {
+            val session = FakeSession(SessionState.SignedOut(notice = null))
+            session.pending.value = PendingSignup(ALL_REQUIRED.required)
+            val viewModel = consentViewModel(FakeConsents(SATISFIED), session)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.offersMarketing)
 
             viewModel.onIntent(LegalConsentIntent.ToggleAll)
             advanceUntilIdle()
@@ -106,14 +132,10 @@ class LegalConsentViewModelTest {
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isAllChecked)
             assertTrue(viewModel.uiState.value.isEveryRequiredChecked)
-
-            viewModel.onIntent(LegalConsentIntent.Toggle(ConsentItem.AGE14))
-            advanceUntilIdle()
-            assertFalse(viewModel.uiState.value.isEveryRequiredChecked)
         }
 
     @Test
-    fun `제출은 필요 항목의 요구 버전만 싣고 성공하면 만족하며 선택 항목 답을 남긴다`() =
+    fun `재동의 제출은 필요 항목의 요구 버전만 싣고 성공하면 만족하며 선택 항목 답을 남기지 않는다`() =
         runTest {
             val consents = FakeConsents(ALL_REQUIRED)
             val viewModel = consentViewModel(consents, FakeSession())
@@ -131,10 +153,6 @@ class LegalConsentViewModelTest {
             val expected = mapOf(ConsentItem.TERMS to "v1", ConsentItem.PRIVACY to "v2", ConsentItem.AGE14 to "1")
             assertEquals(listOf(expected), consents.records)
             assertTrue(viewModel.uiState.value.isSatisfied)
-            assertEquals(true, viewModel.uiState.value.marketingAnswer)
-
-            viewModel.onIntent(LegalConsentIntent.MarketingAnswerConsumed)
-            advanceUntilIdle()
             assertNull(viewModel.uiState.value.marketingAnswer)
         }
 
@@ -257,6 +275,29 @@ class LegalConsentViewModelTest {
         }
 
     @Test
+    fun `계정이 있는 회원의 가입 대기는 재동의로 선택 항목 없이 받고 답을 남기지 않는다`() =
+        runTest {
+            val session = FakeSession(SessionState.SignedOut(notice = null))
+            session.pending.value = PendingSignup(ALL_REQUIRED.required, isNewUser = false)
+            val viewModel = consentViewModel(FakeConsents(SATISFIED), session)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isSignup)
+            assertFalse(viewModel.uiState.value.isNewSignup)
+            assertFalse(viewModel.uiState.value.offersMarketing)
+
+            viewModel.onIntent(LegalConsentIntent.ToggleAll)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isAllChecked)
+            assertFalse(viewModel.uiState.value.marketingOptIn)
+            viewModel.onIntent(LegalConsentIntent.Submit)
+            advanceUntilIdle()
+
+            assertEquals(1, session.completions.size)
+            assertTrue(viewModel.uiState.value.isSatisfied)
+            assertNull(viewModel.uiState.value.marketingAnswer)
+        }
+
+    @Test
     fun `가입 제출은 가입 완료로 보내고 회원 확인 뒤 선택 항목 답을 남긴다`() =
         runTest {
             val session = FakeSession(SessionState.SignedOut(notice = null))
@@ -276,6 +317,34 @@ class LegalConsentViewModelTest {
             assertEquals(1, consents.getCount)
             assertTrue(viewModel.uiState.value.isSatisfied)
             assertFalse(viewModel.uiState.value.isSignup)
+            assertEquals(true, viewModel.uiState.value.marketingAnswer)
+
+            viewModel.onIntent(LegalConsentIntent.MarketingAnswerConsumed)
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.marketingAnswer)
+        }
+
+    @Test
+    fun `가입 직후 재동의를 마쳐도 아직 넘기지 않은 가입의 선택 항목 답은 남는다`() =
+        runTest {
+            val session = FakeSession(SessionState.SignedOut(notice = null))
+            session.pending.value = PendingSignup(ALL_REQUIRED.required)
+            val viewModel = consentViewModel(FakeConsents(ALL_REQUIRED), session)
+            advanceUntilIdle()
+
+            viewModel.onIntent(LegalConsentIntent.ToggleAll)
+            advanceUntilIdle()
+            viewModel.onIntent(LegalConsentIntent.Submit)
+            advanceUntilIdle()
+            assertEquals(LegalConsentPhase.REQUIRED, viewModel.uiState.value.phase)
+            assertFalse(viewModel.uiState.value.offersMarketing)
+
+            viewModel.onIntent(LegalConsentIntent.ToggleAll)
+            advanceUntilIdle()
+            viewModel.onIntent(LegalConsentIntent.Submit)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isSatisfied)
             assertEquals(true, viewModel.uiState.value.marketingAnswer)
         }
 
