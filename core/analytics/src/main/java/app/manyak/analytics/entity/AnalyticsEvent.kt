@@ -555,6 +555,26 @@ sealed class AnalyticsEvent(
         val tab: String,
     ) : AnalyticsEvent("client_creditCharge_tab_selected", mapOf("tab" to tab))
 
+    data class CreditPurchaseRequested(
+        val productId: String,
+    ) : AnalyticsEvent("client_creditCharge_purchase_requested", mapOf("product_id" to productId))
+
+    data class CreditPurchaseSucceeded(
+        val productId: String,
+        val source: CreditPurchaseSource,
+    ) : AnalyticsEvent(
+            "client_creditCharge_purchase_requested_succeeded",
+            mapOf("product_id" to productId, "source" to source.wire),
+        )
+
+    data class CreditPurchaseFailed(
+        val productId: String,
+        val reason: CreditPurchaseFailure,
+    ) : AnalyticsEvent(
+            "client_creditCharge_purchase_requested_failed",
+            mapOf("product_id" to productId, "reason" to reason.wire),
+        )
+
     // withdrawal
     data object WithdrawalViewed : AnalyticsEvent("client_withdrawal_viewed")
 
@@ -728,4 +748,23 @@ enum class InviteCodeSource(
 ) {
     INVITE_PAGE("invite_page"),
     ONBOARDING("onboarding"),
+}
+
+/** 적립된 구매가 이 실행에서 구매 탭이 연 결제의 첫 적립인지, 그 밖의 재전송인지. */
+enum class CreditPurchaseSource(
+    val wire: String,
+) {
+    PURCHASE("purchase"),
+    RESEND("resend"),
+}
+
+/** 결제 한 번이 적립까지 가지 못한 사유. 취소와 결제 대기는 오류가 아니지만 같은 실패 이벤트로 센다. */
+enum class CreditPurchaseFailure(
+    val wire: String,
+) {
+    CANCELED("canceled"),
+    PENDING("pending"),
+    STORE_ERROR("store_error"),
+    REJECTED("rejected"),
+    UNCONFIRMED("unconfirmed"),
 }

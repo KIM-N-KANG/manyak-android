@@ -8,6 +8,7 @@ import app.manyak.credit.entity.CreditProduct
 import app.manyak.credit.entity.PurchaseOutcome
 import app.manyak.credit.entity.StorePurchase
 import app.manyak.credit.entity.StorePurchaseResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -22,6 +23,9 @@ internal class FakeStoreBilling(
     var launchResult: Boolean = true,
     var purchased: List<StorePurchase>? = emptyList(),
 ) : StoreBilling {
+    /** 주면 결제 화면을 띄우기 전에 이 값을 기다린다. Google Play 연결을 기다리는 동안을 흉내 낸다. */
+    var launchGate: CompletableDeferred<Unit>? = null
+
     val results = MutableSharedFlow<StorePurchaseResult>(extraBufferCapacity = 8)
 
     override val purchaseResults: Flow<StorePurchaseResult> = results
@@ -39,6 +43,7 @@ internal class FakeStoreBilling(
         accountId: String,
     ): Boolean {
         launched += productId to accountId
+        launchGate?.await()
         return launchResult
     }
 
@@ -73,10 +78,23 @@ internal class FakeCreditPurchaseRepository(
     }
 }
 
-internal class FakePurchaseCrediting : PurchaseCrediting {
+internal class FakePurchaseCrediting(
+    var launchResult: Boolean = true,
+) : PurchaseCrediting {
     val outcomeFlow = MutableSharedFlow<PurchaseOutcome>(extraBufferCapacity = 8)
 
     override val outcomes: Flow<PurchaseOutcome> = outcomeFlow
+
+    /** 결제를 띄운 상품과 회원 ID. */
+    val launched = mutableListOf<Pair<String, String>>()
+
+    override suspend fun launchPurchase(
+        productId: String,
+        memberId: String,
+    ): Boolean {
+        launched += productId to memberId
+        return launchResult
+    }
 
     override suspend fun serve(
         memberId: String,

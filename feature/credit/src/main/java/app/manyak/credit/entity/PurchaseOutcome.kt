@@ -6,8 +6,10 @@ sealed interface StorePurchaseResult {
         val purchases: List<StorePurchase>,
     ) : StorePurchaseResult
 
-    /** 결제 수단 승인을 기다린다. 완료되면 같은 구매가 [Purchased]로 다시 온다. */
-    data object Pending : StorePurchaseResult
+    /** 결제 수단 승인을 기다린다. 완료되면 같은 토큰의 구매가 [Purchased]로 다시 온다. */
+    data class Pending(
+        val purchaseTokens: List<String>,
+    ) : StorePurchaseResult
 
     data object Cancelled : StorePurchaseResult
 

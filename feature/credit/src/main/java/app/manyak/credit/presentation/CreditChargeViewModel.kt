@@ -14,7 +14,6 @@ import app.manyak.credit.domain.CreditPurchaseRepository
 import app.manyak.credit.domain.CreditRepository
 import app.manyak.credit.domain.PurchaseCrediting
 import app.manyak.credit.domain.StoreBilling
-import app.manyak.credit.domain.purchaseAccountIdOf
 import app.manyak.credit.entity.PurchasableProduct
 import app.manyak.credit.entity.PurchaseOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -157,7 +156,7 @@ class CreditChargeViewModel
         private val analytics: Analytics,
         private val purchaseRepository: CreditPurchaseRepository,
         private val storeBilling: StoreBilling,
-        purchaseCrediting: PurchaseCrediting,
+        private val purchaseCrediting: PurchaseCrediting,
     ) : MviViewModel<CreditChargeIntent, CreditChargeUiState, CreditChargeEvent, CreditChargeEffect>(
             CreditChargeUiState(),
         ) {
@@ -330,7 +329,7 @@ class CreditChargeViewModel
                 return
             }
             dispatchEvent(CreditChargeEvent.PurchaseStarted(productId))
-            if (!storeBilling.launchPurchase(productId, purchaseAccountIdOf(memberId))) {
+            if (!purchaseCrediting.launchPurchase(productId, memberId)) {
                 dispatchEvent(CreditChargeEvent.PurchaseSettled)
                 dispatchEffect(CreditChargeEffect.PurchaseFailed)
             }
