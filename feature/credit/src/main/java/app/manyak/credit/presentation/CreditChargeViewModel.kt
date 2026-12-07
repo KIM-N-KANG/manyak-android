@@ -10,8 +10,15 @@ import app.manyak.common.presentation.credit.CreditHistoryController
 import app.manyak.common.presentation.credit.CreditHistoryUiState
 import app.manyak.common.presentation.credit.reduceCreditHistory
 import app.manyak.common.presentation.mvi.MviViewModel
+import app.manyak.credit.domain.CreditPurchaseRepository
 import app.manyak.credit.domain.CreditRepository
+import app.manyak.credit.domain.PurchaseCrediting
+import app.manyak.credit.domain.StoreBilling
+import app.manyak.credit.domain.purchaseAccountIdOf
+import app.manyak.credit.entity.PurchasableProduct
+import app.manyak.credit.entity.PurchaseOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
@@ -33,6 +40,30 @@ sealed interface CreditChargeIntent {
     data object LoadMore : CreditChargeIntent
 
     data object ClaimAttendance : CreditChargeIntent
+
+    /** 구매 탭의 상품 조회 실패 뒤 다시 시도. */
+    data object RetryProducts : CreditChargeIntent
+
+    /**
+     * 화면이 다시 앞에 왔다. 결제 화면이 닫힌 뒤라 결과가 오지 않았어도 가격 버튼 잠금을 푼다. 결과는
+     * 회원 적립이 돌고 있어야 오는데, 그 사이 동의나 세션이 바뀌면 오지 않는다.
+     */
+    data object ScreenResumed : CreditChargeIntent
+
+    data class Purchase(
+        val productId: String,
+    ) : CreditChargeIntent
+}
+
+/** 구매 탭의 상품 영역. 서버 목록과 Google Play 가격을 모두 받아야 [Loaded]다. */
+sealed interface CreditProductsUiState {
+    data object Loading : CreditProductsUiState
+
+    data class Loaded(
+        val items: List<PurchasableProduct>,
+    ) : CreditProductsUiState
+
+    data object Failed : CreditProductsUiState
 }
 
 data class CreditChargeUiState(
@@ -44,6 +75,9 @@ data class CreditChargeUiState(
     val history: CreditHistoryUiState = CreditHistoryUiState(),
     /** 무료 충전 탭을 당겨 프로필을 다시 읽는 중. 내역 탭의 [isRefreshing] 과 표시자가 따로 논다. */
     val isRefreshingProfile: Boolean = false,
+    val products: CreditProductsUiState = CreditProductsUiState.Loading,
+    /** 결제를 진행 중인 상품. 있으면 모든 가격 버튼을 잠근다. */
+    val purchasingProductId: String? = null,
 ) {
     /** 프로필을 읽었고 오늘 아직 안 받았고 요청이 진행 중이 아닐 때만 누를 수 있다. */
     val canClaimAttendance: Boolean get() = attendedToday == false && !isClaimingAttendance
@@ -66,6 +100,16 @@ sealed interface CreditChargeEvent {
     data object ProfileRefreshStarted : CreditChargeEvent
 
     data object ProfileRefreshFinished : CreditChargeEvent
+
+    data class ProductsChanged(
+        val products: CreditProductsUiState,
+    ) : CreditChargeEvent
+
+    data class PurchaseStarted(
+        val productId: String,
+    ) : CreditChargeEvent
+
+    data object PurchaseSettled : CreditChargeEvent
 }
 
 sealed interface CreditChargeEffect {
@@ -79,10 +123,26 @@ sealed interface CreditChargeEffect {
     data object AttendanceAlreadyDone : CreditChargeEffect
 
     data object AttendanceFailed : CreditChargeEffect
+
+    /** 적립 성공. 상품을 찾지 못하면 [totalCredits]는 null이다. */
+    data class PurchaseCredited(
+        val totalCredits: Long?,
+    ) : CreditChargeEffect
+
+    data object PurchaseConfirming : CreditChargeEffect
+
+    data object PurchasePending : CreditChargeEffect
+
+    data object PurchaseRejected : CreditChargeEffect
+
+    data object PurchaseFailed : CreditChargeEffect
 }
 
 /**
- * 이프 충전. 무료 충전(출석)과 내역 두 탭을 한 화면 상태로 든다.
+ * 이프 충전. 구매, 무료 충전(출석), 내역 세 탭을 한 화면 상태로 든다.
+ *
+ * 구매는 결제 화면만 띄우고 적립은 [PurchaseCrediting]이 앱 범위에서 맡는다. 화면은 그 결과를 받아
+ * 잠금을 풀고 안내만 한다. 화면을 떠나도 적립 요청은 끝까지 간다.
  *
  * 잔액과 목록의 출처가 다르다 — 잔액은 프로필(`GET /auth/me`)이 정본이고 목록은 원장이다.
  * 목록 금액을 합산해 잔액을 만들지 않는다: 구매는 목록에서 빠지고 만료 회수는 실제 만료보다
@@ -95,11 +155,17 @@ class CreditChargeViewModel
         private val creditRepository: CreditRepository,
         private val userProfileRepository: UserProfileRepository,
         private val analytics: Analytics,
+        private val purchaseRepository: CreditPurchaseRepository,
+        private val storeBilling: StoreBilling,
+        purchaseCrediting: PurchaseCrediting,
     ) : MviViewModel<CreditChargeIntent, CreditChargeUiState, CreditChargeEvent, CreditChargeEffect>(
             CreditChargeUiState(),
         ) {
         /** 마지막으로 프로필을 다시 읽은 시점. 없으면 아직 한 번도 읽지 않았다. */
         private var lastRefreshMark: TimeSource.Monotonic.ValueTimeMark? = null
+
+        /** 상품 조회. 다른 입력을 막지 않도록 따로 돌린다. */
+        private var productsJob: Job? = null
 
         private val history =
             CreditHistoryController(
@@ -120,11 +186,16 @@ class CreditChargeViewModel
                     )
                 }
             }
+            viewModelScope.launch {
+                purchaseCrediting.outcomes.collect { outcome -> onPurchaseOutcome(outcome) }
+            }
         }
 
         override suspend fun handleIntent(intent: CreditChargeIntent) {
             when (intent) {
                 CreditChargeIntent.ScreenShown -> {
+                    // 실패한 상품 조회는 화면에 다시 들어올 때도 다시 읽는다.
+                    if (uiState.value.products !is CreditProductsUiState.Loaded) loadProducts()
                     refreshBalanceIfStale()
                     if (uiState.value.history.items
                             .isEmpty()
@@ -138,6 +209,10 @@ class CreditChargeViewModel
                 CreditChargeIntent.RefreshProfile -> refreshProfile()
                 CreditChargeIntent.LoadMore -> history.loadMore(uiState.value.history)
                 CreditChargeIntent.ClaimAttendance -> claimAttendance()
+                CreditChargeIntent.RetryProducts -> loadProducts()
+                CreditChargeIntent.ScreenResumed ->
+                    if (uiState.value.purchasingProductId != null) dispatchEvent(CreditChargeEvent.PurchaseSettled)
+                is CreditChargeIntent.Purchase -> purchase(intent.productId)
             }
         }
 
@@ -154,6 +229,9 @@ class CreditChargeViewModel
                 is CreditChargeEvent.History -> state.copy(history = state.history.reduceCreditHistory(event.change))
                 CreditChargeEvent.ProfileRefreshStarted -> state.copy(isRefreshingProfile = true)
                 CreditChargeEvent.ProfileRefreshFinished -> state.copy(isRefreshingProfile = false)
+                is CreditChargeEvent.ProductsChanged -> state.copy(products = event.products)
+                is CreditChargeEvent.PurchaseStarted -> state.copy(purchasingProductId = event.productId)
+                CreditChargeEvent.PurchaseSettled -> state.copy(purchasingProductId = null)
             }
 
         /**
@@ -215,6 +293,73 @@ class CreditChargeViewModel
             }
             dispatchEvent(CreditChargeEvent.AttendanceFinished)
         }
+
+        /**
+         * 서버 상품 목록과 Google Play 가격을 함께 받는다. 한쪽에만 있는 상품은 팔 수 없어 뺀다.
+         * 어느 쪽이든 받지 못하면 고정 가격으로 대신하지 않고 실패로 둔다.
+         */
+        private suspend fun loadProducts() {
+            if (productsJob?.isActive == true) return
+            dispatchEvent(CreditChargeEvent.ProductsChanged(CreditProductsUiState.Loading))
+            productsJob =
+                viewModelScope.launch {
+                    val products = (purchaseRepository.products() as? DomainResult.Success)?.value
+                    val prices = products?.let { list -> storeBilling.prices(list.map { it.productId }) }
+                    val items =
+                        products.orEmpty().mapNotNull { product ->
+                            prices?.get(product.productId)?.let { price -> PurchasableProduct(product, price) }
+                        }
+                    val state =
+                        if (items.isEmpty()) {
+                            CreditProductsUiState.Failed
+                        } else {
+                            CreditProductsUiState.Loaded(
+                                items,
+                            )
+                        }
+                    dispatchEvent(CreditChargeEvent.ProductsChanged(state))
+                }
+        }
+
+        /** 결제 화면을 띄운다. 결과는 [onPurchaseOutcome]으로 온다. 결과가 올 때까지 가격 버튼을 잠근다. */
+        private suspend fun purchase(productId: String) {
+            if (uiState.value.purchasingProductId != null) return
+            val memberId = userProfileRepository.profile.value?.id
+            if (memberId == null) {
+                dispatchEffect(CreditChargeEffect.PurchaseFailed)
+                return
+            }
+            dispatchEvent(CreditChargeEvent.PurchaseStarted(productId))
+            if (!storeBilling.launchPurchase(productId, purchaseAccountIdOf(memberId))) {
+                dispatchEvent(CreditChargeEvent.PurchaseSettled)
+                dispatchEffect(CreditChargeEffect.PurchaseFailed)
+            }
+        }
+
+        private suspend fun onPurchaseOutcome(outcome: PurchaseOutcome) {
+            dispatchEvent(CreditChargeEvent.PurchaseSettled)
+            val effect =
+                when (outcome) {
+                    is PurchaseOutcome.Credited ->
+                        CreditChargeEffect.PurchaseCredited(
+                            totalCreditsOf(outcome.productId),
+                        )
+                    PurchaseOutcome.Confirming -> CreditChargeEffect.PurchaseConfirming
+                    PurchaseOutcome.Pending -> CreditChargeEffect.PurchasePending
+                    PurchaseOutcome.Rejected -> CreditChargeEffect.PurchaseRejected
+                    PurchaseOutcome.Failed -> CreditChargeEffect.PurchaseFailed
+                    // 사용자가 결제 화면을 닫았다. 안내 없이 잠금만 푼다.
+                    PurchaseOutcome.Cancelled -> null
+                }
+            effect?.let { dispatchEffect(it) }
+        }
+
+        private fun totalCreditsOf(productId: String): Long? =
+            (uiState.value.products as? CreditProductsUiState.Loaded)
+                ?.items
+                ?.firstOrNull { it.product.productId == productId }
+                ?.product
+                ?.totalCredits
 
         /**
          * 잔액은 채팅·제작에서 바뀌므로 화면이 보일 때 다시 읽는다. 다만 같은 요청이 구성 변경으로도

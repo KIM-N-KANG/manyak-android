@@ -1,5 +1,6 @@
 package app.manyak.navigation
 
+import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.core.navigation.DeepLink
 import app.manyak.core.navigation.MyCreditChargeRoute
 import app.manyak.core.navigation.NoticeDetailRoute
@@ -27,19 +28,24 @@ class DeepLinkTest {
     }
 
     @Test
-    fun `이프 충전은 tab 쿼리가 history일 때만 내역 탭으로 연다`() {
+    fun `이프 충전은 tab 쿼리의 purchase, free, history를 각 탭으로 열고 나머지는 구매 탭이다`() {
         fun route(query: String) = DeepLink.routeOf("https://manyak.app/my/credits?$query")
-        val history = MyCreditChargeRoute(openHistory = true)
+        val purchase = MyCreditChargeRoute(CreditChargeInitialTab.PURCHASE)
+        val free = MyCreditChargeRoute(CreditChargeInitialTab.FREE)
+        val history = MyCreditChargeRoute(CreditChargeInitialTab.HISTORY)
         assertEquals(history, route("tab=history"))
         assertEquals(history, route("utm_source=push&utm_medium=fcm&tab=history&utm_campaign=credit_expiry"))
         assertEquals(history, DeepLink.routeOf("https://www.manyak.app/my/credits/?tab=history"))
-        assertEquals(MyCreditChargeRoute(), route("tab=free"))
-        assertEquals(MyCreditChargeRoute(), route("tab=purchase"))
-        assertEquals(MyCreditChargeRoute(), route("tab=HISTORY"))
-        assertEquals(MyCreditChargeRoute(), route("tab="))
-        assertEquals(MyCreditChargeRoute(), route("tab"))
-        assertEquals(MyCreditChargeRoute(), route("utm_source=push"))
-        assertEquals(MyCreditChargeRoute(), route("mytab=history"))
+        assertEquals(free, route("tab=free"))
+        assertEquals(free, route("utm_source=push&tab=free"))
+        assertEquals(purchase, route("tab=purchase"))
+        assertEquals(purchase, route("tab=HISTORY"))
+        assertEquals(purchase, route("tab=Free"))
+        assertEquals(purchase, route("tab="))
+        assertEquals(purchase, route("tab"))
+        assertEquals(purchase, route("utm_source=push"))
+        assertEquals(purchase, route("mytab=history"))
+        assertEquals(purchase, MyCreditChargeRoute())
     }
 
     @Test

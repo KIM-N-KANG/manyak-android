@@ -32,11 +32,18 @@ object DeepLink {
             segments == listOf("notices") -> NoticeListRoute
             segments.size == 2 && segments[0] == "notices" -> NoticeDetailRoute(segments[1])
             segments == listOf("studio") -> StudioRoute
-            segments == listOf("my", "credits") ->
-                MyCreditChargeRoute(openHistory = uri.queryParameter("tab") == "history")
+            segments == listOf("my", "credits") -> MyCreditChargeRoute(creditChargeTabOf(uri.queryParameter("tab")))
             else -> null
         }
     }
+
+    /** 웹과 같은 값만 해석한다. 대소문자가 다르거나 모르는 값은 기본 탭인 구매다. */
+    private fun creditChargeTabOf(value: String?): CreditChargeInitialTab =
+        when (value) {
+            "free" -> CreditChargeInitialTab.FREE
+            "history" -> CreditChargeInitialTab.HISTORY
+            else -> CreditChargeInitialTab.PURCHASE
+        }
 
     private fun URI.queryParameter(name: String): String? =
         rawQuery

@@ -31,7 +31,7 @@ data class PushEntry(
             deepLink != null -> DeepLink.routeOf(deepLink) ?: MainTabsRoute
             type == TYPE_STORY_COMPLETED && !targetId.isNullOrBlank() -> StoryDetailRoute(targetId)
             type == TYPE_STORY_MODERATION_COMPLETED && !targetId.isNullOrBlank() -> StudioRoute
-            type == TYPE_ATTENDANCE_REMINDER -> MyCreditChargeRoute()
+            type == TYPE_ATTENDANCE_REMINDER -> MyCreditChargeRoute(CreditChargeInitialTab.FREE)
             else -> MainTabsRoute
         }
 
@@ -61,8 +61,8 @@ data class PushEntry(
         private const val EXTRA_DEEP_LINK = "app.manyak.push.deepLink"
 
         /**
-         * 웹 앱 안내 배너가 여는 전용 스킴 링크(`manyak://manyak.app/...`)를 진입으로 바꾼다. 경로는 같은 주소의 https
-         * 링크로 옮겨 푸시와 같은 [DeepLink] 해석을 쓴다. 다른 스킴이나 호스트는 받지 않는다.
+         * 웹 앱 안내 배너가 여는 전용 스킴 링크(`manyak://manyak.app/...`)를 진입으로 바꾼다. 경로와 쿼리는 같은 주소의
+         * https 링크로 옮겨 푸시와 같은 [DeepLink] 해석을 쓴다. 다른 스킴이나 호스트는 받지 않는다.
          */
         fun fromAppLink(url: String?): PushEntry? {
             val uri =
@@ -76,7 +76,7 @@ data class PushEntry(
                 type = TYPE_APP_LINK,
                 targetId = null,
                 recipientId = null,
-                deepLink = URI("https", APP_LINK_HOST, uri.path.orEmpty(), null).toString(),
+                deepLink = "https://$APP_LINK_HOST${uri.rawPath.orEmpty()}${uri.rawQuery?.let { "?$it" }.orEmpty()}",
             )
         }
 

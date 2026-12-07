@@ -16,7 +16,7 @@ data class StoryCompletionCommand(
     val additionalInfos: List<String>,
     /** 고른 화풍 code. 화풍 선택 이전에 저장한 명령은 null 이고, 서버는 이를 ANIME 로 처리한다. */
     val artStyle: String? = null,
-    /** 공개 범위. 이 기능 전에 저장한 명령은 비공개로 읽는다(서버 기본값과 같다). */
+    /** 공개 범위. 이 기능 전에 저장한 명령은 비공개로 읽는다. */
     val visibility: StoryVisibility = StoryVisibility.PRIVATE,
     /** 완성 요청을 기록할 때 서버가 지울 초안. 퍼널 세션의 초안 ID 이며, 서버에 없는 ID 는 조용히 넘어간다. */
     val draftId: String? = null,

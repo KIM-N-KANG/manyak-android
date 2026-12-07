@@ -11,6 +11,27 @@
     <string name="credit_charge_tab_free">무료 충전</string>
     <string name="credit_charge_title">이프 충전</string>
     <string name="credit_charge_history">내역</string>
-    <string name="credit_purchase_notice">이프 구매 안내</string>
-    <string name="credit_purchase_notice_tooltip">이프 구매는 웹에서 할 수 있어요.\n앱 구매 기능도 준비하고 있어요.</string>
+    <string name="credit_charge_tab_purchase">구매</string>
+    <string name="credit_product_amount">%1$s 이프</string>
+    <string name="credit_product_bonus">+%1$s 보너스</string>
+    <string name="credit_products_loading">충전 상품을 불러오는 중</string>
+    <string name="credit_products_load_failed">충전 상품을 불러오지 못했어요</string>
+    <string name="credit_purchase_in_progress">결제 진행 중</string>
+    <string name="credit_purchase_credited">%1$s 이프가 충전됐어요</string>
+    <string name="credit_purchase_credited_unknown_amount">구매한 이프가 충전됐어요</string>
+    <string name="credit_purchase_confirming">결제를 확인하고 있어요. 확인되면 이프가 충전돼요</string>
+    <string name="credit_purchase_pending">결제가 승인되면 이프가 충전돼요</string>
+    <string name="credit_purchase_rejected">확인할 수 없는 결제예요</string>
+    <string name="credit_purchase_failed">결제에 실패했어요</string>
+    <string name="credit_purchase_notice_title">환불과 이프 이용 안내</string>
+    <string-array name="credit_purchase_notice_items">
+        <item>결제일로부터 7일 안에 구매한 이프를 하나도 쓰지 않았다면 전액 환불받을 수 있어요</item>
+        <item>7일이 지났거나 구매한 이프를 조금이라도 썼다면 환불받을 수 없어요</item>
+        <item>만 19세 미만이 법정대리인 동의 없이 결제했다면 본인이나 법정대리인이 취소할 수 있어요</item>
+        <item>구매한 이프는 적립일로부터 5년, 무료로 받은 이프는 30일 동안 쓸 수 있어요</item>
+        <item>기간이 지난 이프는 사라지고 되돌릴 수 없어요</item>
+        <item>만료일이 가까운 이프부터 먼저 써요</item>
+        <item>탈퇴하면 남은 이프는 사라져요</item>
+    </string-array>
+    <string name="credit_purchase_notice_refund">환불과 취소는 Google Play의 환불 절차나 %1$s으로 요청해 주세요</string>
 </resources>

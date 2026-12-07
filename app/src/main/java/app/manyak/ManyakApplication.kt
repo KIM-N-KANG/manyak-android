@@ -9,6 +9,7 @@ import app.manyak.notification.domain.PushTokenRegistrar
 import app.manyak.session.AnalyticsSessionBinder
 import app.manyak.session.CurrentActivityProvider
 import app.manyak.session.MemberDataLoader
+import app.manyak.session.PurchaseResender
 import app.manyak.session.SessionBootstrapper
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -40,6 +41,9 @@ class ManyakApplication : Application() {
     lateinit var pushTokenRegistrar: PushTokenRegistrar
 
     @Inject
+    lateinit var purchaseResender: PurchaseResender
+
+    @Inject
     lateinit var pushNotificationTray: PushNotificationTray
 
     override fun onCreate() {
@@ -56,6 +60,8 @@ class ManyakApplication : Application() {
         memberDataLoader.start()
         // 회원 세션과 필수 동의가 확인된 뒤 FCM 토큰을 서버에 맡긴다.
         pushTokenRegistrar.start()
+        // 결제를 마쳤지만 적립하지 못한 구매는 화면을 열지 않아도 회원 세션이 확인되면 다시 보낸다.
+        purchaseResender.start()
         // 채널은 첫 메시지 전에 있어야 한다. 멱등이라 매 실행마다 불러도 사용자 설정은 유지된다.
         pushNotificationTray.ensureChannels()
         // 진행 레코드가 Room 으로 옮겨 가기 전 쓰던 파일을 치운다. 읽는 곳이 없어진 사용자

@@ -136,11 +136,19 @@ data class ChatRoomRoute(
 @Serializable
 data object MyInviteRoute : NavKey
 
-/** [openHistory] 는 처음 열 탭만 정한다. 이후 탭 전환은 화면 상태라 라우트에 다시 쓰지 않는다. */
+/** [initialTab] 은 처음 열 탭만 정한다. 이후 탭 전환은 화면 상태라 라우트에 다시 쓰지 않는다. */
 @Serializable
 data class MyCreditChargeRoute(
-    val openHistory: Boolean = false,
+    val initialTab: CreditChargeInitialTab = CreditChargeInitialTab.PURCHASE,
 ) : NavKey
+
+/** 이프 충전을 처음 열 탭. 딥링크의 `tab` 값과 같은 세 가지다. */
+@Serializable
+enum class CreditChargeInitialTab {
+    PURCHASE,
+    FREE,
+    HISTORY,
+}
 
 @Serializable
 data object MyFeedbackRoute : NavKey

@@ -1,6 +1,5 @@
 package app.manyak.create.data.api.dto
 
-import app.manyak.common.entity.story.StoryVisibility
 import app.manyak.create.entity.CompletedStory
 import app.manyak.create.entity.StoryCompletionCommand
 import kotlinx.serialization.Serializable
@@ -12,7 +11,8 @@ data class StoryCompletionRequestDto(
     val storylineId: Long,
     val additionalInfos: List<String>,
     val artStyle: String? = null,
-    val visibility: String = StoryVisibility.PRIVATE.name,
+    /** 기본값을 두면 그 값과 같을 때 본문에서 빠져 서버 기본값(PUBLIC)이 적용되므로 항상 싣는다. */
+    val visibility: String,
     val draftId: String? = null,
 )
 
