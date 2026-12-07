@@ -13,7 +13,13 @@ sealed interface SignInOutcome {
     data object ConsentRequired : SignInOutcome
 }
 
-/** 필수 동의를 마쳐야 완료되는 소셜 가입. 대기 코드는 저장소 안에만 두고 이 모델에 싣지 않는다. */
+/**
+ * 필수 동의를 마쳐야 완료되는 소셜 가입. 대기 코드는 저장소 안에만 두고 이 모델에 싣지 않는다.
+ *
+ * @property isNewUser 계정이 아직 없는 신규 가입인가. 거짓이면 계정이 있는 회원의 재동의다. 서버가 값을 주지
+ * 않으면 신규 가입으로 본다.
+ */
 data class PendingSignup(
     val required: List<RequiredConsent>,
+    val isNewUser: Boolean = true,
 )
