@@ -1,5 +1,6 @@
 package app.manyak.navigation
 
+import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.core.navigation.MainTabsRoute
 import app.manyak.core.navigation.MyCreditChargeRoute
 import app.manyak.core.navigation.PushEntry
@@ -26,7 +27,7 @@ class PushEntryTest {
             PushEntry(PushEntry.TYPE_STORY_COMPLETED, "s1", "me").routeFor("me"),
         )
         assertEquals(
-            MyCreditChargeRoute(),
+            MyCreditChargeRoute(CreditChargeInitialTab.FREE),
             PushEntry(PushEntry.TYPE_ATTENDANCE_REMINDER, "2026-09-08", "me").routeFor("me"),
         )
     }
@@ -55,7 +56,7 @@ class PushEntryTest {
             PushEntry(PushEntry.TYPE_STORY_COMPLETED, "s1", "me", "https://manyak.app/stories/from-url").routeFor("me"),
         )
         assertEquals(
-            MyCreditChargeRoute(),
+            MyCreditChargeRoute(CreditChargeInitialTab.FREE),
             PushEntry("SOMETHING_NEW", null, "me", "https://manyak.app/my/credits?tab=free").routeFor("me"),
         )
         assertEquals(
@@ -71,6 +72,18 @@ class PushEntryTest {
         assertEquals(StoryDetailRoute("s1"), story?.routeFor("other"))
         assertEquals(MainTabsRoute, PushEntry.fromAppLink("manyak://manyak.app/")?.routeFor("me"))
         assertEquals(MainTabsRoute, PushEntry.fromAppLink("manyak://manyak.app")?.routeFor("me"))
+    }
+
+    @Test
+    fun `앱 열기 링크의 쿼리도 목적지 해석에 넘긴다`() {
+        assertEquals(
+            MyCreditChargeRoute(CreditChargeInitialTab.FREE),
+            PushEntry.fromAppLink("manyak://manyak.app/my/credits?tab=free")?.routeFor("me"),
+        )
+        assertEquals(
+            MyCreditChargeRoute(CreditChargeInitialTab.HISTORY),
+            PushEntry.fromAppLink("manyak://manyak.app/my/credits?tab=history")?.routeFor("me"),
+        )
     }
 
     @Test

@@ -8,6 +8,8 @@ import app.manyak.auth.domain.SessionEndSignal
 import app.manyak.my.invite.domain.InviteShareLinkProvider
 import app.manyak.network.data.di.DataLayerConfig
 import app.manyak.session.CurrentActivityProvider
+import app.manyak.session.ForegroundReturns
+import app.manyak.session.ProcessForegroundReturns
 import app.manyak.session.SessionTerminationCoordinator
 import dagger.Binds
 import dagger.Module
@@ -65,4 +67,8 @@ abstract class AppBindingModule {
     @Binds
     @Singleton
     abstract fun bindSessionEndSignal(impl: SessionTerminationCoordinator): SessionEndSignal
+
+    @Binds
+    @Singleton
+    abstract fun bindForegroundReturns(impl: ProcessForegroundReturns): ForegroundReturns
 }
