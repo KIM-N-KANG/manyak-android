@@ -261,6 +261,7 @@ private fun ColumnScope.ChatRoomLoaded(
         choicesEnabled = state.choicesEnabled,
         realtimeImageEnabled = state.realtimeImageEnabled,
         turnCost = state.selectedModel?.turnCost,
+        promotionTurnCost = state.selectedModel?.promotionTurnCost,
         modelName = state.selectedModel?.name,
         longResponseEnabled = state.longResponseEnabled,
         modelCode = state.model,

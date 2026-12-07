@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.manyak.designsystem.R
 import app.manyak.designsystem.theme.ManyakTheme
@@ -23,7 +24,8 @@ import app.manyak.designsystem.theme.ManyakTheme
  * 글자가 수치를 읽는다.
  *
  * @param amount 화면에 보일 수치 문구("1,200", "0 이프" 등). 형식은 호출부가 정한다.
- * @param fullAmount 체험이 남아 깎인 경우의 정가. 취소선을 긋고 [amount] 왼쪽에 둔다.
+ * @param fullAmount 체험이나 프로모션으로 깎인 경우의 정가. 취소선을 긋고 [amount] 왼쪽에 둔다. 폭이 모자라면
+ * [amount] 대신 이 글자가 줄어든다.
  * @param pending 정책·잔여를 아직 못 받아 자리표시 숫자를 보이는 중인지. 골격과 같은 맥박을 얹는다.
  */
 @Composable
@@ -42,9 +44,16 @@ fun CreditAmountText(
     ) {
         CreditMark(style = style)
         if (fullAmount != null) {
-            Text(text = fullAmount, style = style.copy(textDecoration = TextDecoration.LineThrough), color = color)
+            Text(
+                modifier = Modifier.weight(1f, fill = false),
+                text = fullAmount,
+                style = style.copy(textDecoration = TextDecoration.LineThrough),
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(text = amount, style = style, color = color)
+        Text(text = amount, style = style, color = color, maxLines = 1, softWrap = false)
     }
 }
 

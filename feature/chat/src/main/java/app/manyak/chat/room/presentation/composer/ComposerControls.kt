@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import app.manyak.designsystem.component.ManyakIconButton
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.keepKeyboardOnTap
@@ -87,6 +88,8 @@ internal fun ComposerChipButton(
             text = text,
             style = ManyakTheme.typography.labelSmall,
             color = if (enabled) ManyakTheme.colors.text else ManyakTheme.colors.textDisabled,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
