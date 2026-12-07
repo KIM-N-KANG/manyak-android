@@ -3,6 +3,7 @@ package app.manyak.chat.room.presentation
 import app.manyak.analytics.domain.NoOpAnalytics
 import app.manyak.chat.entity.ChatDetail
 import app.manyak.chat.entity.ChatInputMode
+import app.manyak.chat.entity.ChatModel
 import app.manyak.chat.entity.ChatStreamEvent
 import app.manyak.chat.entity.ChatTurn
 import app.manyak.chat.room.presentation.composer.InputBlockType
@@ -222,6 +223,33 @@ class ChatRoomStreamTest {
             // 프로필은 시트를 열 때 다시 읽고, 출석 여부를 알아 출석 버튼을 둔다.
             assertEquals(2, profiles.refreshCount)
             assertEquals(true, state.creditShortage?.canClaimAttendance)
+        }
+
+    @Test
+    fun `프로모션 적용가로 충분하면 정가보다 잔액이 적어도 턴을 연다`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeChatRepository().apply {
+                    models = listOf(ChatModel("LITE", "라이트", turnCost = 20, promotionTurnCost = 10))
+                }
+            val profiles = FakeUserProfileRepository(refreshedBalance = 10)
+            val viewModel =
+                viewModel(
+                    repository,
+                    policy = FakeCreditPolicyRepository(CreditPolicy(chatTurnCost = 20, chatImageCost = 0)),
+                    profiles = profiles,
+                )
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.MenuOpened)
+            advanceUntilIdle()
+
+            viewModel.type("문을 연다")
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertEquals(listOf("문을 연다"), repository.streamedInputs)
+            assertNull(viewModel.uiState.value.creditShortage)
         }
 
     @Test

@@ -183,6 +183,7 @@ private fun ChatModelCostBadge(
             LocalCreditPolicy.current,
             LocalTrials.current,
             withRealtimeImage = false,
+            promotionTurnCost = model.promotionTurnCost,
         )
     CreditAmountText(
         modifier =

@@ -2,7 +2,6 @@ package app.manyak.chat.room.presentation.composer
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +24,7 @@ internal fun ComposerToolbar(
     enabled: Boolean,
     realtimeImageEnabled: Boolean,
     turnCost: Long?,
+    promotionTurnCost: Long?,
     modelName: String?,
     longResponseEnabled: Boolean,
     modelCode: String?,
@@ -40,15 +40,65 @@ internal fun ComposerToolbar(
         horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 왼쪽 묶음은 오른쪽을 재고 남은 폭만 받는다. 큰 글자에서 폭이 모자라도 전송 버튼이 밀려나지 않는다.
+        ComposerToolbarLeading(
+            mode = mode,
+            canAddBlock = canAddBlock,
+            enabled = enabled,
+            actions = actions,
+            onInsertEmphasis = onInsertEmphasis,
+            tourTargets = tourTargets,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 전송 버튼 상태(전송, 랜덤, 대기)가 바뀌어도 자리가 그대로다. 비용은 전송 버튼을 잰 뒤 남은 폭을 받는다.
+            ChatTurnCostButton(
+                modifier = Modifier.weight(1f, fill = false),
+                turnCost = turnCost,
+                promotionTurnCost = promotionTurnCost,
+                realtimeImageEnabled = realtimeImageEnabled,
+                modelName = modelName,
+                longResponseEnabled = longResponseEnabled,
+                modelCode = modelCode,
+            )
+            ComposerSendButton(
+                modifier = Modifier.chatTourTarget(tourTargets, ChatTourTarget.SEND),
+                state = sendState,
+                onClick = onSend,
+            )
+        }
+    }
+}
+
+/** 툴바 왼쪽의 추가 버튼과 설정 버튼. */
+@Composable
+private fun ComposerToolbarLeading(
+    mode: ChatInputMode,
+    canAddBlock: Boolean,
+    enabled: Boolean,
+    actions: ChatComposerActions,
+    onInsertEmphasis: () -> Unit,
+    tourTargets: ChatTourTargets?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val blockMode = mode == ChatInputMode.BLOCK
+        // 설정 버튼을 먼저 재고 추가 버튼이 남은 폭을 나눠 받는다.
         ComposerChipButton(
-            modifier = Modifier.chatTourTarget(tourTargets, ChatTourTarget.ADD_SITUATION),
+            modifier = Modifier.weight(1f, fill = false).chatTourTarget(tourTargets, ChatTourTarget.ADD_SITUATION),
             text = stringResource(ChatR.string.chat_composer_add_situation),
             // 일반 모드에서는 칸이 늘지 않으므로 개수 상한과 무관하다.
             enabled = enabled && (!blockMode || canAddBlock),
             // 블럭 모드는 칸을 하나 늘리고, 일반 모드는 고른 구간을 강조 마커로 감싼다.
             onClick = {
-                if (mode == ChatInputMode.BLOCK) {
+                if (blockMode) {
                     actions.onAddBlock(InputBlockType.SITUATION)
                 } else {
                     onInsertEmphasis()
@@ -57,7 +107,7 @@ internal fun ComposerToolbar(
         )
         if (blockMode) {
             ComposerChipButton(
-                modifier = Modifier.chatTourTarget(tourTargets, ChatTourTarget.ADD_DIALOGUE),
+                modifier = Modifier.weight(1f, fill = false).chatTourTarget(tourTargets, ChatTourTarget.ADD_DIALOGUE),
                 text = stringResource(ChatR.string.chat_composer_add_dialogue),
                 enabled = enabled && canAddBlock,
                 onClick = { actions.onAddBlock(InputBlockType.DIALOGUE) },
@@ -70,26 +120,6 @@ internal fun ComposerToolbar(
             onClick = actions.onOpenSettings,
             enabled = true,
         )
-        // 남은 자리를 밀어내 비용과 전송만 오른쪽 끝에 세운다.
-        Spacer(modifier = Modifier.weight(1f))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 전송 버튼 상태(전송·랜덤·대기)가 바뀌어도 자리가 그대로다.
-            ChatTurnCostButton(
-                turnCost = turnCost,
-                realtimeImageEnabled = realtimeImageEnabled,
-                modelName = modelName,
-                longResponseEnabled = longResponseEnabled,
-                modelCode = modelCode,
-            )
-            ComposerSendButton(
-                modifier = Modifier.chatTourTarget(tourTargets, ChatTourTarget.SEND),
-                state = sendState,
-                onClick = onSend,
-            )
-        }
     }
 }
 

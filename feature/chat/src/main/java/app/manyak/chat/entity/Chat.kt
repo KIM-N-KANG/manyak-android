@@ -42,12 +42,15 @@ data class ChatDetail(
 /**
  * 고를 수 있는 채팅 모델. 목록과 이름, 가격은 서버가 정하며 [code] 가 모델 변경 요청의 값이다.
  *
- * @property turnCost 턴 체험을 다 쓴 뒤 한 턴(재생성 포함)에 드는 이프.
+ * @property turnCost 턴 체험을 다 쓴 뒤 한 턴(재생성 포함)에 드는 정가 이프.
+ * @property promotionTurnCost 진행 중인 회원 프로모션의 턴 가격. 서버가 진행 중일 때만 주며 그동안 정가 대신
+ * 이 가격을 낸다. 종료 시각은 화면에 쓰지 않아 담지 않고, 끝나면 모델 목록을 다시 받을 때 사라진다.
  */
 data class ChatModel(
     val code: String,
     val name: String,
     val turnCost: Long,
+    val promotionTurnCost: Long? = null,
 )
 
 /** 진행 중인 생성. 이어쓰기, 재생성과 입력 수정을 합쳐 채팅마다 하나만 돈다. */
