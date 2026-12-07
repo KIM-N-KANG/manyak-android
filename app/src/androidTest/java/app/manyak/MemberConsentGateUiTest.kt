@@ -82,7 +82,7 @@ class MemberConsentGateUiTest {
         compose.onNodeWithText("지금 계정으로는 서비스를 이용할 수 없어요").assertIsDisplayed()
         compose.onNodeWithText("다시 시도").assertDoesNotExist()
         compose.onNodeWithText("로그아웃").performClick()
-        compose.onNodeWithText("카카오로 시작하기").assertIsDisplayed()
+        compose.onNodeWithText("카카오로 로그인").assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, session.logouts) }
         assertNoMember()
     }
@@ -90,8 +90,8 @@ class MemberConsentGateUiTest {
     @Test
     fun checkingLocksLoginAndBackSignsOutWithoutOpeningHome() {
         showGate()
-        compose.onNodeWithText("카카오로 시작하기").assertIsNotEnabled()
-        compose.onNodeWithText("Google로 시작하기").assertIsNotEnabled()
+        compose.onNodeWithText("카카오로 로그인").assertIsNotEnabled()
+        compose.onNodeWithText("Google로 로그인").assertIsNotEnabled()
         assertNoMember()
         pressBack()
         compose.runOnIdle { assertEquals(1, session.logouts) }
@@ -143,7 +143,7 @@ class MemberConsentGateUiTest {
         compose.onNodeWithText("다시 시도").assertDoesNotExist()
         assertNoLogin()
         compose.onNodeWithText("로그아웃").performClick()
-        compose.onNodeWithText("카카오로 시작하기").assertIsDisplayed()
+        compose.onNodeWithText("카카오로 로그인").assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, session.logouts) }
         assertNoMember()
     }
@@ -209,8 +209,8 @@ class MemberConsentGateUiTest {
     }
 
     private fun assertNoLogin() {
-        compose.onNodeWithText("카카오로 시작하기").assertDoesNotExist()
-        compose.onNodeWithText("Google로 시작하기").assertDoesNotExist()
+        compose.onNodeWithText("카카오로 로그인").assertDoesNotExist()
+        compose.onNodeWithText("Google로 로그인").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, loginStarts) }
     }
 }
