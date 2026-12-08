@@ -8,8 +8,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +49,8 @@ import app.manyak.analytics.entity.StoryOnboardingDetailSource
 import app.manyak.common.entity.story.StorySummary
 import app.manyak.designsystem.component.STORY_THUMBNAIL_ASPECT_RATIO
 import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryCover
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
@@ -154,8 +157,8 @@ private fun CarouselCard(
                 text = story.oneLineIntro,
                 style = ManyakTheme.typography.bodyMedium,
                 color = colors.textSubtle,
-                minLines = 2,
-                maxLines = 2,
+                minLines = INTRO_LINES,
+                maxLines = INTRO_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -206,10 +209,16 @@ private fun TitleRow(
     }
 }
 
-/** 목록을 받기 전 같은 자리에 둔 카드 골격 세 장. 실제 캐러셀과 같은 크기와 옆 카드 모양을 쓴다. */
+/**
+ * 목록을 받기 전 같은 자리에 둔 카드 골격 세 장. 실제 캐러셀과 같은 크기와 옆 카드 모양을 쓴다.
+ * 카드는 [CarouselCard] 와 같은 테두리 안쪽 여백, 표지, 구분선, 글자 영역 틀이라 높이가 실제 카드와 같다.
+ * 높이를 셈으로 잡으면 표지가 테두리 안쪽으로 줄어드는 만큼과 잘린 글줄 높이를 놓쳐 카드가 바뀔 때 키가 달라진다.
+ */
 @Composable
 internal fun CarouselSkeleton() {
     val loading = stringResource(R.string.story_onboarding_loading)
+    val colors = ManyakTheme.colors
+    val shape = ManyakTheme.shapes.featureCard
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().semantics { contentDescription = loading },
         contentAlignment = Alignment.Center,
@@ -221,15 +230,43 @@ internal fun CarouselSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.component),
         ) {
             SkeletonOffsets.forEach { offset ->
-                SkeletonPlaceholder(
-                    alpha = alpha,
+                Column(
                     modifier =
                         Modifier
                             .width(cardWidth)
-                            .height(cardWidth / STORY_THUMBNAIL_ASPECT_RATIO + cardTextAreaHeight())
-                            .carouselPage { offset },
-                    shape = ManyakTheme.shapes.featureCard,
-                )
+                            .carouselPage { offset }
+                            .clip(shape)
+                            .border(ManyakTheme.sizes.borderWidth, colors.border, shape)
+                            .background(colors.surfaceRaised)
+                            .padding(ManyakTheme.sizes.borderWidth),
+                ) {
+                    SkeletonPlaceholder(
+                        alpha = alpha,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(STORY_THUMBNAIL_ASPECT_RATIO),
+                        shape = RectangleShape,
+                    )
+                    HorizontalDivider(thickness = ManyakTheme.sizes.borderWidth, color = colors.border)
+                    Column(
+                        modifier =
+                            Modifier.padding(
+                                horizontal = ManyakTheme.spacing.gutter,
+                                vertical = ManyakTheme.spacing.controlHorizontal,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
+                    ) {
+                        SkeletonTextLine(
+                            alpha = alpha,
+                            style = ManyakTheme.typography.bodyLargeStrong,
+                            modifier = Modifier.fillMaxWidth(SKELETON_TITLE_WIDTH_FRACTION),
+                        )
+                        SkeletonTextLines(
+                            alpha = alpha,
+                            style = ManyakTheme.typography.bodyMedium,
+                            lines = INTRO_LINES,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -280,7 +317,10 @@ private fun carouselCardWidth(
     return minOf(maxWidth * CARD_WIDTH_FRACTION, CardMaxWidth, coverHeight * STORY_THUMBNAIL_ASPECT_RATIO)
 }
 
-/** 구분선 아래 글자 영역과 카드 테두리의 높이. 줄 높이를 sp 로 읽어 글자 크기 설정을 따라간다. */
+/**
+ * 카드 폭을 정할 때 빼는 구분선 아래 글자 영역과 카드 테두리의 높이. 줄 높이를 sp 로 읽어 글자 크기 설정을 따라간다.
+ * 첫 줄 위와 끝 줄 아래의 행간까지 세어 실제 카드보다 조금 넉넉하다. 골격 카드의 높이는 이 값이 아니라 같은 틀로 잡는다.
+ */
 @Composable
 private fun cardTextAreaHeight(): Dp {
     val typography = ManyakTheme.typography
@@ -328,3 +368,8 @@ private val CardShadowColor = DefaultShadowColor.copy(alpha = 0.3f)
 
 /** 골격의 왼쪽, 가운데, 오른쪽 카드가 가운데에서 떨어진 거리. 양수가 왼쪽이다. */
 private val SkeletonOffsets = listOf(1f, 0f, -1f)
+
+/** 카드 소개가 지키는 줄 수. 골격도 같은 줄 수로 높이를 잡는다. */
+private const val INTRO_LINES = 2
+
+private const val SKELETON_TITLE_WIDTH_FRACTION = 0.6f

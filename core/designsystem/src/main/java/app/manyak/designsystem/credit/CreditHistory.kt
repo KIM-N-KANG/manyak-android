@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -19,7 +17,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,7 +25,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -157,9 +155,13 @@ private fun EmptyCreditHistory(modifier: Modifier = Modifier) {
     )
 }
 
-/** 조회 중 자리를 잡아 두는 골격. 내역 줄과 같은 구조라 목록이 도착해도 요소가 튀지 않는다. */
+/**
+ * 조회 중 자리를 잡아 두는 골격. 내역 줄과 같은 구조라 목록이 도착해도 요소가 튀지 않는다.
+ * 금방 끝나는 조회에서 골격이 스쳐 지나가지 않게 잠시 뒤에 그린다. 목록의 유일한 칸이라 그동안 비워 둬도 밀릴 요소가 없다.
+ */
 @Composable
 private fun CreditHistorySkeleton(modifier: Modifier = Modifier) {
+    if (!rememberDelayedProgressVisibility(inProgress = true)) return
     val description = stringResource(DesignsystemR.string.credit_history_loading)
     val alpha = rememberSkeletonPulseAlpha()
 
@@ -174,17 +176,13 @@ private fun CreditHistorySkeleton(modifier: Modifier = Modifier) {
     }
 }
 
+/** 대상 제목이 있는 줄(채팅, 스토리 완성 같은 소모)이 내역 대부분이라 사유, 대상, 날짜 세 줄로 둔다. */
 @Composable
 private fun RowPlaceholder(
     alpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    // 글줄 높이를 dp 로 박아 두면 시스템 글자 크기를 키웠을 때 골격만 제자리에 남는다.
-    val density = LocalDensity.current
     val typography = ManyakTheme.typography
-    val labelHeight = with(density) { typography.bodyLargeStrong.fontSize.toDp() }
-    val metaHeight = with(density) { typography.bodySmall.fontSize.toDp() }
-
     Row(
         modifier =
             modifier
@@ -197,22 +195,27 @@ private fun RowPlaceholder(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
         ) {
-            SkeletonPlaceholder(
-                modifier = Modifier.fillMaxWidth(LABEL_WIDTH_FRACTION).heightIn(min = labelHeight),
+            SkeletonTextLine(
                 alpha = alpha,
+                style = typography.bodyLargeStrong,
+                modifier = Modifier.fillMaxWidth(LABEL_WIDTH_FRACTION),
             )
-            SkeletonPlaceholder(
-                modifier = Modifier.width(DateWidth).height(metaHeight),
+            SkeletonTextLine(
                 alpha = alpha,
+                style = typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(SUBTITLE_WIDTH_FRACTION),
             )
+            SkeletonTextLine(alpha = alpha, style = typography.bodySmall, modifier = Modifier.width(DateWidth))
         }
-        SkeletonPlaceholder(modifier = Modifier.width(AmountWidth).height(labelHeight), alpha = alpha)
+        SkeletonTextLine(alpha = alpha, style = typography.bodyLargeStrong, modifier = Modifier.width(AmountWidth))
     }
 }
 
 private const val PLACEHOLDER_ROW_COUNT = 8
 
-private const val LABEL_WIDTH_FRACTION = 0.45f
+private const val LABEL_WIDTH_FRACTION = 0.35f
+
+private const val SUBTITLE_WIDTH_FRACTION = 0.55f
 
 private val DateWidth = 96.dp
 

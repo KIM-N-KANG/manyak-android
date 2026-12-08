@@ -1,14 +1,19 @@
 package app.manyak.designsystem.component
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.theme.ManyakTheme
@@ -40,8 +45,65 @@ fun ScrollEdgeFade(
     Spacer(modifier = modifier.fillMaxWidth().height(ScrollEdgeFadeHeight).background(brush))
 }
 
+/**
+ * 아래에 더 볼 내용이 있을 때만 보이는 [ScrollEdgeFade]. 내용이 한 화면에 들어오면 그리지 않고,
+ * 끝에 다가가는 마지막 [RevealDistance] 동안 스크롤 위치를 따라 옅어져 끝에서는 사라진다.
+ * 끝에서도 떠 있으면 마지막 줄이 늘 덮여 흐리게 보인다.
+ */
+@Composable
+fun ScrollEdgeFade(
+    state: ScrollState,
+    modifier: Modifier = Modifier,
+    surface: Color = ManyakTheme.colors.surface,
+) {
+    ScrollLinkedEdgeFade(
+        remainingPx = { state.maxValue - state.value },
+        modifier = modifier,
+        surface = surface,
+    )
+}
+
+/** 지연 목록용 [ScrollEdgeFade]. 마지막 항목이 보이기 전에는 남은 거리를 알 수 없어 다 보인다. */
+@Composable
+fun ScrollEdgeFade(
+    state: LazyListState,
+    modifier: Modifier = Modifier,
+    surface: Color = ManyakTheme.colors.surface,
+) {
+    ScrollLinkedEdgeFade(
+        remainingPx = { state.layoutInfo.remainingForwardScrollPx() },
+        modifier = modifier,
+        surface = surface,
+    )
+}
+
+@Composable
+private fun ScrollLinkedEdgeFade(
+    remainingPx: () -> Int,
+    modifier: Modifier,
+    surface: Color,
+) {
+    val revealPx = with(LocalDensity.current) { RevealDistance.toPx() }
+    // 스크롤마다 재구성하지 않도록 남은 거리는 그리기 단계에서만 읽는다.
+    ScrollEdgeFade(
+        modifier = modifier.graphicsLayer { alpha = (remainingPx() / revealPx).coerceIn(0f, 1f) },
+        surface = surface,
+    )
+}
+
+/** 목록이 아래로 더 스크롤할 수 있는 거리. 마지막 항목이 아직 보이지 않으면 알 수 없어 [Int.MAX_VALUE] 다. */
+fun LazyListLayoutInfo.remainingForwardScrollPx(): Int {
+    val last = visibleItemsInfo.lastOrNull() ?: return 0
+    if (last.index < totalItemsCount - 1) return Int.MAX_VALUE
+    val contentEnd = last.offset + last.size + afterContentPadding
+    return (contentEnd - viewportEndOffset).coerceAtLeast(0)
+}
+
 /** 페이드 띠의 높이. 겹치는 쪽이 아래 여백을 맞춰야 할 때 읽는다. */
 val ScrollEdgeFadeHeight: Dp = 40.dp
+
+/** 끝에 다가가며 페이드가 옅어지는 스크롤 거리. 웹 하단 스크롤 페이드와 같은 값이다. */
+private val RevealDistance: Dp = 96.dp
 
 /** 위치별 알파. 세제곱에 가까운 곡선을 촘촘히 떠 스톱 사이가 꺾여 보이지 않게 한다. */
 private val FadeStops =

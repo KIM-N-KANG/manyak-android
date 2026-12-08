@@ -36,7 +36,10 @@ data class ChatListUiState(
     val report: StoryReportUiState = StoryReportUiState(),
     /** 신고 시트가 열려 있는 동안의 대상 스토리. 옵션 시트가 닫혀도 신고가 어느 스토리인지 남아야 한다. */
     val reportStoryId: String? = null,
-)
+) {
+    /** 서버 목록을 한 번이라도 받아 그리고 있는지. 빈 목록도 받은 목록이라 빈 안내를 그대로 둔다. */
+    val hasLoadedList: Boolean get() = !isLoading && !loadFailed
+}
 
 sealed interface ChatListIntent {
     /** 화면이 다시 보였다. 떠난 사이 바뀐 목록을 서버와 맞춘다. */
@@ -188,9 +191,9 @@ class ChatListViewModel
         override suspend fun handleIntent(intent: ChatListIntent) {
             val state = uiState.value
             when (intent) {
-                // 이미 그릴 목록이 있으면 갱신이 보이지 않아야 한다 — 골격이 다시 깔리면 복귀가 재진입처럼 보인다.
+                // 받은 목록이 있으면 비어 있어도 갱신이 보이지 않아야 한다. 골격이 다시 깔리면 복귀가 재진입처럼 보인다.
                 ChatListIntent.ScreenShown ->
-                    load(if (state.chats.isEmpty()) LoadKind.Blocking else LoadKind.Silent)
+                    load(if (state.hasLoadedList) LoadKind.Silent else LoadKind.Blocking)
 
                 ChatListIntent.Retry -> load(LoadKind.Blocking)
 

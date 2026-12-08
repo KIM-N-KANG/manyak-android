@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -45,6 +46,7 @@ import app.manyak.designsystem.component.ManyakOptionItem
 import app.manyak.designsystem.component.ManyakOptionsSheetHeader
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakTextButton
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.credit.CreditBalanceCard
 import app.manyak.designsystem.credit.CreditHistoryRow
 import app.manyak.designsystem.credit.LoadMoreWhenListEnds
@@ -219,27 +221,34 @@ private fun ChatMenuCreditHistory(
                 }
             },
         )
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-        ) {
-            creditHistoryItems(
-                items = history.items,
-                isLoading = history.isLoading,
-                loadFailed = history.loadFailed,
-                isLoadingMore = history.isLoadingMore,
-                loadMoreFailed = history.loadMoreFailed,
-                onRetry = { onIntent(ChatRoomIntent.CreditHistoryRetried) },
-                onLoadMore = { onIntent(ChatRoomIntent.CreditHistoryLoadMore) },
-            ) { transaction ->
-                CreditHistoryRow(
-                    label = transaction.reasonLabel(),
-                    subtitle = transaction.subtitle(),
-                    dateLine = transaction.dateLine(),
-                    amount = transaction.amountText(),
-                    isEarned = transaction.isEarned,
-                )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+            ) {
+                creditHistoryItems(
+                    items = history.items,
+                    isLoading = history.isLoading,
+                    loadFailed = history.loadFailed,
+                    isLoadingMore = history.isLoadingMore,
+                    loadMoreFailed = history.loadMoreFailed,
+                    onRetry = { onIntent(ChatRoomIntent.CreditHistoryRetried) },
+                    onLoadMore = { onIntent(ChatRoomIntent.CreditHistoryLoadMore) },
+                ) { transaction ->
+                    CreditHistoryRow(
+                        label = transaction.reasonLabel(),
+                        subtitle = transaction.subtitle(),
+                        dateLine = transaction.dateLine(),
+                        amount = transaction.amountText(),
+                        isEarned = transaction.isEarned,
+                    )
+                }
             }
+            ScrollEdgeFade(
+                state = listState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                surface = ManyakTheme.colors.surfaceRaised,
+            )
         }
     }
 }

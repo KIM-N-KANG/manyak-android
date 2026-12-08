@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -286,8 +285,9 @@ internal fun ExploreGridSkeleton(
 }
 
 /**
- * 탐색 칸 하나의 골격. 실제 타일처럼 표지와 글 영역을 한 면으로 채우고, 면 아래쪽 글 자리에 제목, 소개 두 줄과
- * 장르 막대를 둔다. 투명도는 면에만 걸어 막대가 면과 함께 맥동한다. [alpha] 는 그리기 단계에서만 읽는다.
+ * 탐색 칸 하나의 골격. 실제 타일의 표지와 글 영역을 합친 크기의 한 면이다. 글줄 막대는 두지 않는다. 칸이 작아
+ * 막대가 촘촘히 깜빡이면 산만하고, 표지가 먼저 눈에 들어오는 화면이라 면 하나로 충분하다. [alpha] 는 그리기
+ * 단계에서만 읽는다.
  *
  * [description] 이 있으면 낭독기가 그 칸을 그 문구로 읽고, live region 으로 표시해 지원하는 낭독기는 칸이 나타날 때
  * 알린다. 없으면 낭독 대상이 아니다.
@@ -307,47 +307,14 @@ internal fun ExploreTileSkeleton(
                         liveRegion = LiveRegionMode.Polite
                     }
                 }.graphicsLayer { this.alpha = alpha() }
-                // 공용 골격 조각과 같은 바탕이다. 조각을 겹치면 투명도가 겹쳐 막대만 따로 깜빡인다.
+                // 공용 골격 조각과 같은 바탕이다.
                 .background(ManyakTheme.colors.border),
     ) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(STORY_THUMBNAIL_ASPECT_RATIO))
-        Box(modifier = Modifier.overlapAbove(ManyakTheme.spacing.section)) {
-            // 빈 글 영역을 보이지 않게 그려 실제 타일과 같은 높이를 잡고, 그 안에 글줄 자리를 둔다.
-            TileCaption(story = PlaceholderStory, modifier = Modifier.alpha(0f))
-            CaptionPlaceholder(modifier = Modifier.matchParentSize())
-        }
+        // 빈 글 영역을 보이지 않게 그려 실제 타일과 같은 높이를 잡는다.
+        TileCaption(story = PlaceholderStory, modifier = Modifier.overlapAbove(ManyakTheme.spacing.section).alpha(0f))
     }
 }
-
-@Composable
-private fun CaptionPlaceholder(modifier: Modifier = Modifier) {
-    Column(
-        modifier =
-            modifier.padding(
-                horizontal = ManyakTheme.spacing.component,
-                vertical = ManyakTheme.spacing.hairline,
-            ),
-        verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
-    ) {
-        CaptionBar(modifier = Modifier.fillMaxWidth(TITLE_WIDTH_FRACTION).height(TitleBarHeight))
-        CaptionBar(modifier = Modifier.fillMaxWidth().height(IntroBarHeight))
-        CaptionBar(modifier = Modifier.fillMaxWidth(INTRO_LAST_LINE_WIDTH_FRACTION).height(IntroBarHeight))
-        CaptionBar(modifier = Modifier.width(GenreBarWidth).height(GenreBarHeight))
-    }
-}
-
-/** 골격 면 위의 글 자리. 면 바탕보다 한 단계 진한 색이라야 같은 면 안에서 막대가 보인다. */
-@Composable
-private fun CaptionBar(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.background(ManyakTheme.colors.borderStrong, ManyakTheme.shapes.pill))
-}
-
-private const val TITLE_WIDTH_FRACTION = 0.75f
-private const val INTRO_LAST_LINE_WIDTH_FRACTION = 0.66f
-private val TitleBarHeight = 16.dp
-private val IntroBarHeight = 12.dp
-private val GenreBarWidth = 48.dp
-private val GenreBarHeight = 18.dp
 
 private val PlaceholderStory =
     StorySummary(
