@@ -18,6 +18,7 @@ import app.manyak.create.keyword.presentation.GenreMenuOption
 import app.manyak.create.keyword.presentation.GenreSearchCombobox
 import app.manyak.create.keyword.presentation.KeywordChip
 import app.manyak.create.keyword.presentation.KeywordChipSkeleton
+import app.manyak.create.keyword.presentation.KeywordChipSkeletonKind
 import app.manyak.create.keyword.presentation.TagsLoadFailure
 import app.manyak.create.presentation.component.KeywordSectionLabel
 import app.manyak.designsystem.theme.ManyakTheme
@@ -72,7 +73,7 @@ internal fun GeneralFormScope.GenreField(genres: GeneralGenreUi) {
         )
         when {
             genres.catalogFailed -> TagsLoadFailure(genres.retry)
-            genres.all.isEmpty() -> KeywordChipSkeleton()
+            genres.all.isEmpty() -> KeywordChipSkeleton(kind = KeywordChipSkeletonKind.Genre)
             else ->
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),

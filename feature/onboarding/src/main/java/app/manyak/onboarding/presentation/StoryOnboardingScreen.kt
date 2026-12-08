@@ -45,6 +45,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakTextButton
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.onboarding.R
 import app.manyak.common.R as CommonR
@@ -145,13 +146,18 @@ private fun CarouselArea(
     onIntent: (StoryOnboardingIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val showSkeleton = rememberDelayedProgressVisibility(state.phase == CarouselPhase.LOADING)
+    // 금방 끝나는 조회에서 골격이 스쳐 지나가지 않게 지연 전에는 비워 둔다. 자리 크기는 바깥 상자가 지켜 헤더와 버튼이 움직이지 않는다.
+    // 지연 여부를 교차 페이드의 단계에 담는다. 단계 안에서 읽으면 조회가 끝나는 순간 골격이 페이드 없이 먼저 지워진다.
+    val shownPhase = state.phase.takeUnless { phase -> phase == CarouselPhase.LOADING && !showSkeleton }
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Crossfade(
-            targetState = state.phase,
+            targetState = shownPhase,
             animationSpec = tween(ManyakTheme.motion.listItemEnterMillis),
             label = "storyOnboardingPhase",
         ) { phase ->
             when (phase) {
+                null -> Unit
                 CarouselPhase.LOADING -> CarouselSkeleton()
                 CarouselPhase.FAILED ->
                     LoadFailedContent(

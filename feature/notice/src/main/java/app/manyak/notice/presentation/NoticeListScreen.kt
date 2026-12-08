@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -50,8 +50,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.ScrollEdgeFade
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.StoryBadgeScale
+import app.manyak.designsystem.component.StoryGenreBadge
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.component.withRowListMargins
@@ -153,6 +156,7 @@ private fun NoticeRows(
             onOpenNotice = onOpenNotice,
             onIntent = onIntent,
         )
+        ScrollEdgeFade(state = listState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -285,6 +289,7 @@ private fun NoticeTitle(
     }
 }
 
+/** 줄 골격. 태그 배지, 제목, 게시일을 실제 줄과 같은 간격으로 둔다. 공지는 대부분 태그가 있어 배지 자리를 늘 둔다. */
 @Composable
 private fun NoticeListSkeleton(modifier: Modifier = Modifier) {
     val alpha = rememberSkeletonPulseAlpha()
@@ -300,18 +305,21 @@ private fun NoticeListSkeleton(modifier: Modifier = Modifier) {
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = ManyakTheme.spacing.gutter, vertical = ManyakTheme.spacing.compact),
-                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
             ) {
-                SkeletonPlaceholder(
+                SkeletonSizedBy(alpha = alpha, modifier = Modifier.width(SkeletonBadgeWidth)) {
+                    StoryGenreBadge(text = "", scale = StoryBadgeScale.Compact)
+                }
+                SkeletonTextLine(
                     alpha = alpha,
+                    style = ManyakTheme.typography.bodyLarge,
                     modifier =
-                        Modifier
-                            .fillMaxWidth(if (index % 3 == 0) SKELETON_TITLE_WIDE else SKELETON_TITLE_NARROW)
-                            .height(ManyakTheme.sizes.icon),
+                        Modifier.fillMaxWidth(if (index % 3 == 0) SKELETON_TITLE_WIDE else SKELETON_TITLE_NARROW),
                 )
-                SkeletonPlaceholder(
+                SkeletonTextLine(
                     alpha = alpha,
-                    modifier = Modifier.fillMaxWidth(SKELETON_DATE_WIDTH).height(ManyakTheme.sizes.iconSmall),
+                    style = ManyakTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth(SKELETON_DATE_WIDTH),
                 )
             }
         }
@@ -325,6 +333,7 @@ private const val SKELETON_ROWS = 8
 private const val SKELETON_TITLE_WIDE = 0.8f
 private const val SKELETON_TITLE_NARROW = 0.6f
 private const val SKELETON_DATE_WIDTH = 0.25f
+private val SkeletonBadgeWidth = 48.dp
 
 /** 인라인 자리는 sp 단위만 받는다. 점 자체는 dp 토큰으로 그린다. */
 private val UnreadDotSp = 8.sp

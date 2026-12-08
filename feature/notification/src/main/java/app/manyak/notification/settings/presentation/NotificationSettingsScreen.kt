@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -43,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -58,7 +58,8 @@ import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakIconButton
 import app.manyak.designsystem.component.ManyakSwitch
 import app.manyak.designsystem.component.ManyakTextButton
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notification.consent.presentation.ConsentNoticeDialog
@@ -284,10 +285,14 @@ private fun SettingRow(
             )
         }
         if (checked == null) {
-            SkeletonPlaceholder(
-                alpha = rememberSkeletonPulseAlpha(),
-                modifier = Modifier.size(width = SwitchTrackWidth, height = SwitchTrackHeight),
-            )
+            // 누를 수 있는 스위치는 최소 터치 영역만큼 높게 배치된다. 같은 높이의 상자 가운데에 트랙 크기 골격을 둬야
+            // 값이 와도 행 높이가 그대로다. 트랙 크기는 누를 수 없는 스위치를 그려 잰다. 지연 구간에는 자리만 둔다.
+            val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+            Box(modifier = Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                SkeletonSizedBy(alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f) {
+                    ManyakSwitch(checked = false, onCheckedChange = null)
+                }
+            }
         } else {
             // 조작은 스위치 자신이 받는다.
             ManyakSwitch(
@@ -388,10 +393,6 @@ private fun appNotificationSettingsIntent(packageName: String): Intent =
     } else {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
     }
-
-/** M3 `Switch` 트랙 크기. 골격이 같은 자리를 차지하게 한다. */
-private val SwitchTrackWidth = 52.dp
-private val SwitchTrackHeight = 32.dp
 
 @Preview(showBackground = true, name = "알림 설정 · 라이트")
 @Composable

@@ -47,7 +47,7 @@ import app.manyak.designsystem.component.ManyakBottomSheet
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.keepKeyboardOnTap
-import app.manyak.designsystem.credit.creditAmountAlpha
+import app.manyak.designsystem.credit.creditAmountSentence
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.R as MyR
 
@@ -165,8 +165,13 @@ private fun InviteOnboardingHeadline(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
     ) {
         Text(
-            modifier = Modifier.alpha(creditAmountAlpha(inviteReward == null)),
-            text = stringResource(MyR.string.invite_onboarding_title, creditAmountText(inviteReward)),
+            text =
+                creditAmountSentence(
+                    templateRes = MyR.string.invite_onboarding_title,
+                    amount = creditAmountText(inviteReward),
+                    pending = inviteReward == null,
+                    color = ManyakTheme.colors.text,
+                ),
             style = ManyakTheme.typography.titleLarge,
             color = ManyakTheme.colors.text,
         )

@@ -164,7 +164,14 @@ internal fun KeywordChipArea(
     ) {
         when (providedTags) {
             ProvidedTags.Loading -> {
-                KeywordChipSkeleton()
+                KeywordChipSkeleton(
+                    kind =
+                        if (target is KeywordTarget.Supporting) {
+                            KeywordChipSkeletonKind.SupportingFeature
+                        } else {
+                            KeywordChipSkeletonKind.ProtagonistFeature
+                        },
+                )
             }
 
             is ProvidedTags.Loaded -> {

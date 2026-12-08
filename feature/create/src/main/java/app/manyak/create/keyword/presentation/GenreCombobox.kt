@@ -94,7 +94,7 @@ internal fun GenreKeywordSection(
                 }
             }
         state.genrePicker.catalogFailed -> TagsLoadFailure(onRetry = { onIntent(CreateKeywordIntent.RetryGenres) })
-        else -> KeywordChipSkeleton()
+        else -> KeywordChipSkeleton(kind = KeywordChipSkeletonKind.Genre)
     }
 }
 
