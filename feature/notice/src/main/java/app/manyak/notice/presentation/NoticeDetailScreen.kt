@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,11 +22,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakNeutralButton
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.SkeletonTextLines
+import app.manyak.designsystem.component.StoryBadgeScale
+import app.manyak.designsystem.component.StoryGenreBadge
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
@@ -157,6 +162,7 @@ private fun NoticeNotFound(
     }
 }
 
+/** 상세 골격. 태그 배지, 제목, 게시일, 본문을 실제 상세와 같은 간격으로 둔다. 공지는 대부분 태그가 있어 배지 자리를 늘 둔다. */
 @Composable
 private fun NoticeDetailSkeleton(modifier: Modifier = Modifier) {
     val alpha = rememberSkeletonPulseAlpha()
@@ -169,20 +175,35 @@ private fun NoticeDetailSkeleton(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.passage),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
-            SkeletonPlaceholder(alpha, Modifier.fillMaxWidth(SKELETON_TITLE_WIDTH).height(ManyakTheme.sizes.tabIcon))
-            SkeletonPlaceholder(alpha, Modifier.fillMaxWidth(SKELETON_DATE_WIDTH).height(ManyakTheme.sizes.iconSmall))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
-            SkeletonBodyWidths.forEach { width ->
-                SkeletonPlaceholder(alpha, Modifier.fillMaxWidth(width).height(ManyakTheme.sizes.iconSmall))
+            SkeletonSizedBy(alpha = alpha, modifier = Modifier.width(SkeletonBadgeWidth)) {
+                StoryGenreBadge(text = "", scale = StoryBadgeScale.Large)
             }
+            SkeletonTextLine(
+                alpha = alpha,
+                style = ManyakTheme.typography.titleLarge,
+                modifier = Modifier.fillMaxWidth(SKELETON_TITLE_WIDTH),
+            )
+            SkeletonTextLine(
+                alpha = alpha,
+                style = ManyakTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(SKELETON_DATE_WIDTH),
+            )
         }
+        SkeletonTextLines(
+            alpha = alpha,
+            style = ManyakTheme.typography.bodyLarge,
+            lines = SKELETON_BODY_LINES,
+            modifier = Modifier.fillMaxWidth(),
+            lastLineWidthFraction = SKELETON_BODY_LAST_LINE_WIDTH,
+        )
     }
 }
 
 private const val SKELETON_TITLE_WIDTH = 0.8f
 private const val SKELETON_DATE_WIDTH = 0.3f
-private val SkeletonBodyWidths = listOf(1f, 1f, 0.9f, 0.65f)
+private const val SKELETON_BODY_LINES = 4
+private const val SKELETON_BODY_LAST_LINE_WIDTH = 0.65f
+private val SkeletonBadgeWidth = 64.dp
 
 @Preview(showBackground = true)
 @Composable

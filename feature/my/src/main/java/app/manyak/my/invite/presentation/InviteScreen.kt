@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -28,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -52,9 +50,10 @@ import app.manyak.common.presentation.share.shareText
 import app.manyak.designsystem.component.FocusScrollMargin
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakTextField
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
-import app.manyak.designsystem.credit.creditAmountAlpha
+import app.manyak.designsystem.credit.creditAmountSentence
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.invite.entity.Invite
 import app.manyak.my.presentation.component.MyFieldLabel
@@ -155,8 +154,13 @@ private fun InviteHeadline(modifier: Modifier = Modifier) {
             color = ManyakTheme.colors.text,
         )
         Text(
-            modifier = Modifier.alpha(creditAmountAlpha(inviteReward == null)),
-            text = stringResource(MyR.string.invite_description, creditAmountText(inviteReward)),
+            text =
+                creditAmountSentence(
+                    templateRes = MyR.string.invite_description,
+                    amount = creditAmountText(inviteReward),
+                    pending = inviteReward == null,
+                    color = ManyakTheme.colors.textSubtle,
+                ),
             style = ManyakTheme.typography.bodyLarge,
             color = ManyakTheme.colors.textSubtle,
         )
@@ -170,6 +174,8 @@ private fun InviteCodeCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val codeStyle = ManyakTheme.typography.titleLarge.copy(letterSpacing = CodeLetterSpacing)
+    val monthlyRewardStyle = ManyakTheme.typography.bodySmall
     Column(
         modifier =
             modifier
@@ -185,18 +191,25 @@ private fun InviteCodeCard(
             color = ManyakTheme.colors.textSubtle,
         )
         when {
-            state.isLoading ->
-                SkeletonPlaceholder(
-                    alpha = rememberSkeletonPulseAlpha(),
-                    modifier = Modifier.width(CodeSkeletonWidth).heightIn(min = CodeSkeletonHeight),
+            state.isLoading -> {
+                // 코드와 함께 오는 이번 달 보상 줄까지 자리를 잡아야 상자가 커지며 아래 버튼을 밀지 않는다.
+                // 지연 구간에도 같은 크기의 빈 자리로 둔다.
+                val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+                val alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f
+                SkeletonTextLine(alpha = alpha, style = codeStyle, modifier = Modifier.width(CodeSkeletonWidth))
+                SkeletonTextLine(
+                    alpha = alpha,
+                    style = monthlyRewardStyle,
+                    modifier = Modifier.width(MonthlyRewardSkeletonWidth),
                 )
+            }
 
             state.isCodeUnavailable -> InviteCodeUnavailable(onRetry = onRetry)
 
             else ->
                 Text(
                     text = state.inviteCode.orEmpty(),
-                    style = ManyakTheme.typography.titleLarge.copy(letterSpacing = CodeLetterSpacing),
+                    style = codeStyle,
                     color = ManyakTheme.colors.text,
                 )
         }
@@ -205,7 +218,7 @@ private fun InviteCodeCard(
         if (state.inviteCode != null && count != null && limit != null) {
             Text(
                 text = stringResource(MyR.string.invite_monthly_reward, count, limit),
-                style = ManyakTheme.typography.bodySmall,
+                style = monthlyRewardStyle,
                 color = ManyakTheme.colors.textSubtle,
             )
         }
@@ -383,7 +396,7 @@ private fun Context.copyToClipboard(code: String): Boolean {
 private const val GUIDE_BULLET = "·"
 
 private val CodeSkeletonWidth = 128.dp
-private val CodeSkeletonHeight = 28.dp
+private val MonthlyRewardSkeletonWidth = 120.dp
 
 /** 코드는 한 글자씩 읽어 옮겨 적는 값이라 자간을 벌린다. */
 private val CodeLetterSpacing = 2.sp

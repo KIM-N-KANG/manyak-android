@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,7 +27,7 @@ import app.manyak.common.presentation.credit.creditAmountText
 import app.manyak.credit.R
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
-import app.manyak.designsystem.credit.creditAmountAlpha
+import app.manyak.designsystem.credit.creditAmountSentence
 import app.manyak.designsystem.theme.ManyakTheme
 
 /**
@@ -88,8 +87,13 @@ private fun AttendanceCard(
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter),
     ) {
         Text(
-            modifier = Modifier.alpha(creditAmountAlpha(attendanceReward == null)),
-            text = stringResource(R.string.credit_attendance_headline, creditAmountText(attendanceReward)),
+            text =
+                creditAmountSentence(
+                    templateRes = R.string.credit_attendance_headline,
+                    amount = creditAmountText(attendanceReward),
+                    pending = attendanceReward == null,
+                    color = ManyakTheme.colors.text,
+                ),
             style = ManyakTheme.typography.titleMediumStrong,
             color = ManyakTheme.colors.text,
         )

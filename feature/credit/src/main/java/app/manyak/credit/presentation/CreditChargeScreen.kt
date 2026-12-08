@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -53,7 +51,8 @@ import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.credit.R
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.component.swipeBetweenTabs
 import app.manyak.designsystem.credit.CreditAmountText
@@ -254,13 +253,7 @@ private fun CreditBalanceBox(
     balance: Long?,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val balanceHeight =
-        with(density) {
-            ManyakTheme.typography.headlineSmall.fontSize
-                .toDp()
-        }
-
+    val amountStyle = ManyakTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
     Column(
         modifier =
             modifier
@@ -275,19 +268,20 @@ private fun CreditBalanceBox(
             color = ManyakTheme.colors.textSubtle,
         )
         if (balance == null) {
-            SkeletonPlaceholder(
-                alpha = rememberSkeletonPulseAlpha(),
-                modifier =
-                    Modifier
-                        .align(Alignment.End)
-                        .width(BalanceSkeletonWidth)
-                        .heightIn(min = balanceHeight),
-            )
+            // 마크와 수치 줄을 빈 값으로 그려 높이를 재야 잔액이 와도 아래 탭이 밀리지 않는다.
+            // 상자가 늘 자리를 차지하므로 지연 구간에는 같은 크기의 빈 자리로 둔다.
+            val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+            SkeletonSizedBy(
+                alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f,
+                modifier = Modifier.align(Alignment.End).width(BalanceSkeletonWidth),
+            ) {
+                CreditAmountText(amount = "", style = amountStyle, color = ManyakTheme.colors.text)
+            }
         } else {
             CreditAmountText(
                 modifier = Modifier.align(Alignment.End),
                 amount = remember(balance) { NumberFormat.getInstance().format(balance) },
-                style = ManyakTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                style = amountStyle,
                 color = ManyakTheme.colors.text,
             )
         }

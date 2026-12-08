@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -17,6 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
+import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import java.text.NumberFormat
 import app.manyak.designsystem.R as DesignsystemR
@@ -25,7 +30,7 @@ import app.manyak.designsystem.R as DesignsystemR
  * 내 이프 카드. 잔액과 이프 충전으로 가는 입구만 둔다 — 이프를 얻는 수단(출석·초대)은 모두
  * 이프 충전 화면이 소유한다. 마이와 채팅 메뉴 시트가 같은 카드를 쓴다.
  *
- * @param balance 잔액. 아직 읽지 못했으면 null 이고 라벨만 남는다 — 임의의 수치를 보이지 않는다.
+ * @param balance 잔액. 아직 읽지 못했으면 null 이고 잔액 자리에 골격을 깔고 임의의 수치를 보이지 않는다.
  * @param onOpenHistory 주면 충전 왼쪽에 내역 버튼을 둔다. 내역을 그 자리에서 여는 채팅 메뉴가 넘긴다.
  * @param containerColor 카드 바탕. 시트 위에서는 `backgroundNeutralRaised` 를 넘겨야 다크에서 묻히지 않는다.
  */
@@ -56,13 +61,23 @@ fun CreditBalanceCard(
                 style = ManyakTheme.typography.bodyMedium,
                 color = ManyakTheme.colors.textSubtle,
             )
+            // 잔액 자릿수가 바뀌어도 흔들리지 않게 고정폭 숫자를 쓴다.
+            val amountStyle = ManyakTheme.typography.titleMediumStrong.copy(fontFeatureSettings = "tnum")
             if (balance != null) {
                 CreditAmountText(
                     amount = remember(balance) { NumberFormat.getInstance().format(balance) },
-                    // 잔액 자릿수가 바뀌어도 흔들리지 않게 고정폭 숫자를 쓴다.
-                    style = ManyakTheme.typography.titleMediumStrong.copy(fontFeatureSettings = "tnum"),
+                    style = amountStyle,
                     color = ManyakTheme.colors.text,
                 )
+            } else {
+                // 잔액 줄이 비면 라벨이 카드 가운데로 내려갔다가 잔액이 올 때 올라간다. 같은 높이의 자리를 늘 둔다.
+                val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+                SkeletonSizedBy(
+                    alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f,
+                    modifier = Modifier.width(BalanceSkeletonWidth),
+                ) {
+                    CreditAmountText(amount = "", style = amountStyle, color = ManyakTheme.colors.text)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline)) {
@@ -106,3 +121,5 @@ private fun CardButton(
         Text(text = label, style = ManyakTheme.typography.labelLarge)
     }
 }
+
+private val BalanceSkeletonWidth = 80.dp

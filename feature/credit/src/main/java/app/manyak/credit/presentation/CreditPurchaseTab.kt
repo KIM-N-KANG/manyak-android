@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,8 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,13 +29,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.manyak.credit.R
 import app.manyak.credit.entity.CreditProduct
 import app.manyak.credit.entity.PurchasableProduct
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakProgressIndicator
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.credit.CreditAmountText
 import app.manyak.designsystem.theme.ManyakTheme
@@ -207,11 +211,15 @@ private fun PurchaseNotice(modifier: Modifier = Modifier) {
     }
 }
 
-/** 상품을 받는 동안의 골격. 실제 줄과 같은 높이와 여백을 쓴다. */
+/**
+ * 상품을 받는 동안의 골격. 실제 줄과 같은 높이와 여백을 쓴다. 서버 상품은 대부분 보너스가 있어 수량을 두 줄로 둔다.
+ * 금방 끝나는 조회에서 골격이 스쳐 지나가지 않게 잠시 뒤에 그린다. 안내는 상품이 온 뒤에야 그려서 비워 둬도 밀릴 것이 없다.
+ */
 @Composable
 private fun ProductSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
     val label = stringResource(R.string.credit_products_loading)
+    // 지연 구간에도 탭 내용 자리는 남겨 좌우로 밀어 탭을 바꾸는 영역이 비지 않게 한다.
     Column(
         modifier =
             modifier
@@ -220,28 +228,53 @@ private fun ProductSkeleton(modifier: Modifier = Modifier) {
                 .semantics { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter),
     ) {
-        repeat(SKELETON_ROW_COUNT) {
-            Row(
+        if (showSkeleton) {
+            val alpha = rememberSkeletonPulseAlpha()
+            repeat(SKELETON_ROW_COUNT) { ProductRowSkeleton(alpha = alpha) }
+        }
+    }
+}
+
+@Composable
+private fun ProductRowSkeleton(alpha: Float) {
+    val amountStyle = ManyakTheme.typography.bodyLarge
+    val markWidth = with(LocalDensity.current) { amountStyle.fontSize.toDp() }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = ManyakTheme.sizes.control)
+                .padding(horizontal = ManyakTheme.spacing.gutter),
+        horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            SkeletonTextLine(alpha = alpha, style = amountStyle, modifier = Modifier.width(SkeletonAmountWidth))
+            SkeletonTextLine(
+                alpha = alpha,
+                style = ManyakTheme.typography.bodyMediumStrong,
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ManyakTheme.sizes.control)
-                        .padding(horizontal = ManyakTheme.spacing.gutter),
-                horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SkeletonPlaceholder(alpha = alpha, modifier = Modifier.weight(1f).height(SkeletonTextHeight))
-                SkeletonPlaceholder(
-                    alpha = alpha,
-                    modifier = Modifier.width(SkeletonButtonWidth).height(ManyakTheme.sizes.controlCompact),
-                )
+                        .padding(start = markWidth + ManyakTheme.spacing.inline)
+                        .width(SkeletonBonusWidth),
+            )
+        }
+        SkeletonSizedBy(
+            alpha = alpha,
+            modifier = Modifier.width(SkeletonButtonWidth),
+            shape = ManyakTheme.shapes.control,
+        ) {
+            // 버튼은 최소 터치 영역만큼 위아래 여백을 두고 배치되므로, 그 여백을 빼야 눈에 보이는 버튼 면 크기가 잡힌다.
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                PriceButton(price = "", isPurchasing = false, enabled = false, onClick = {})
             }
         }
     }
 }
 
 private const val SKELETON_ROW_COUNT = 6
-private val SkeletonTextHeight = 20.dp
+private val SkeletonAmountWidth = 88.dp
+private val SkeletonBonusWidth = 64.dp
 private val SkeletonButtonWidth = 96.dp
 
 @Preview(showBackground = true, name = "이프 충전 구매 탭")

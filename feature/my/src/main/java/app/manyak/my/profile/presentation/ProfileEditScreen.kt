@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -51,6 +50,8 @@ import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakInputCounter
 import app.manyak.designsystem.component.ManyakTextField
 import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.MyFieldLabel
@@ -158,19 +159,54 @@ private fun ProfileEditEffects(
     }
 }
 
+/**
+ * 프로필을 받는 동안의 화면. 라벨, 안내, 하단 저장 버튼은 내용과 무관해 실제와 같이 그리고 이미지와 입력창 자리만 골격으로 둔다.
+ * 저장 버튼은 바뀐 내용이 없을 때처럼 잠가 둔다. 지연 구간에는 골격만 투명하게 두고 자리는 남겨 아무것도 움직이지 않게 한다.
+ */
 @Composable
 private fun ProfileEditSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+    val alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f
     Column(
-        modifier = modifier.fillMaxWidth().padding(ManyakTheme.spacing.gutter),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = ManyakTheme.spacing.gutter),
     ) {
-        SkeletonPlaceholder(alpha = alpha, modifier = Modifier.size(ProfileEditImageSize))
-        SkeletonPlaceholder(
-            alpha = alpha,
-            modifier = Modifier.fillMaxWidth().height(ManyakTheme.sizes.input),
-            shape = ManyakTheme.shapes.control,
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(vertical = ManyakTheme.spacing.gutter),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+        ) {
+            SkeletonPlaceholder(alpha = alpha, modifier = Modifier.size(ProfileEditImageSize))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
+            ) {
+                MyFieldLabel(text = stringResource(MyR.string.profile_edit_nickname))
+                SkeletonSizedBy(alpha = alpha, modifier = Modifier.fillMaxWidth(), shape = ManyakTheme.shapes.control) {
+                    ManyakTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = "",
+                        onValueChange = {},
+                        placeholder = "",
+                        enabled = false,
+                    )
+                }
+                MyFieldMessage(text = stringResource(MyR.string.profile_edit_nickname_hint))
+            }
+        }
+        MyPrimaryButton(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = ManyakTheme.spacing.gutter),
+            label = stringResource(MyR.string.profile_edit_submit),
+            enabled = false,
+            onClick = {},
         )
     }
 }

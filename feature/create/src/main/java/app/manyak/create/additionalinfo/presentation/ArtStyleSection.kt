@@ -30,6 +30,7 @@ import app.manyak.designsystem.component.STORY_THUMBNAIL_ASPECT_RATIO
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.StoryCover
 import app.manyak.designsystem.component.coverBackdrop
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.component.selectionRing
 import app.manyak.designsystem.theme.ManyakTheme
@@ -53,16 +54,7 @@ internal fun ArtStyleSection(
         when {
             failed -> ArtStyleLoadFailure(onRetry = onRetry)
 
-            artStyles == null -> {
-                val alpha = rememberSkeletonPulseAlpha()
-                ThreeColumnGrid(items = List(SKELETON_COUNT) { it }) { _, cellModifier ->
-                    SkeletonPlaceholder(
-                        modifier = cellModifier.aspectRatio(STORY_THUMBNAIL_ASPECT_RATIO),
-                        alpha = alpha,
-                        shape = ManyakTheme.shapes.card,
-                    )
-                }
-            }
+            artStyles == null -> ArtStyleSkeleton()
 
             else ->
                 ThreeColumnGrid(items = artStyles, modifier = Modifier.selectableGroup()) { artStyle, cellModifier ->
@@ -74,6 +66,23 @@ internal fun ArtStyleSection(
                     )
                 }
         }
+    }
+}
+
+/**
+ * 목록을 받는 중의 칸. 지연 전에는 같은 칸을 투명하게 둔다. 자리를 비우면 아래 공개 범위 항목이 올라왔다가
+ * 목록이 오는 순간 칸 네 줄만큼 밀려난다.
+ */
+@Composable
+private fun ArtStyleSkeleton() {
+    val visible = rememberDelayedProgressVisibility(inProgress = true)
+    val pulseAlpha = rememberSkeletonPulseAlpha()
+    ThreeColumnGrid(items = List(SKELETON_COUNT) { it }) { _, cellModifier ->
+        SkeletonPlaceholder(
+            modifier = cellModifier.aspectRatio(STORY_THUMBNAIL_ASPECT_RATIO),
+            alpha = if (visible) pulseAlpha else 0f,
+            shape = ManyakTheme.shapes.card,
+        )
     }
 }
 
@@ -169,8 +178,8 @@ private fun ArtStyleLoadFailure(
 
 private const val GRID_COLUMNS = 3
 
-/** 목록을 받기 전에 보이는 자리 표시 칸 수. 3열 두 줄을 채운다. */
-private const val SKELETON_COUNT = 6
+/** 목록을 받기 전에 보이는 자리 표시 칸 수. 서버의 활성 화풍 11개가 차지하는 3열 네 줄을 채운다. */
+private const val SKELETON_COUNT = 12
 
 private fun previewArtStyles(): List<ArtStyle> =
     listOf(

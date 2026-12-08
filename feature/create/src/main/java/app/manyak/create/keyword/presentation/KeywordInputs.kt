@@ -28,13 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
+import app.manyak.designsystem.component.ManyakAddButton
 import app.manyak.designsystem.component.ManyakInputCounter
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.ManyakTextField
+import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.clearFocusOnTap
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
+import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.create.R as CreateR
 
@@ -76,27 +80,66 @@ internal fun KeywordChip(
     }
 }
 
+/**
+ * 칩 목록을 받는 중의 자리. 칩마다 빈 [KeywordChip] 으로 높이를 재고, 폭은 서버 목록 순서대로 이름 글자 수를
+ * 본떠 목록이 와도 줄 수가 거의 같다. 지연 전에는 같은 자리를 투명하게 둬, 빨리 끝나는 조회에서도 아래 항목이
+ * 올라왔다가 다시 밀려나지 않는다.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KeywordChipSkeleton(modifier: Modifier = Modifier) {
-    val widths = listOf(64, 80, 56, 72, 64, 88, 56, 72)
+internal fun KeywordChipSkeleton(
+    kind: KeywordChipSkeletonKind,
+    modifier: Modifier = Modifier,
+) {
+    val visible = rememberDelayedProgressVisibility(inProgress = true)
+    val pulseAlpha = rememberSkeletonPulseAlpha()
+    val alpha = if (visible) pulseAlpha else 0f
+    val density = LocalDensity.current
+    // 글 폭은 sp 로 셈해 글자 크기를 키우면 실제 칩처럼 함께 넓어진다.
+    val glyphWidth = ManyakTheme.typography.bodyMedium.fontSize * HANGUL_GLYPH_WIDTH_EM
+    val chipPadding = ManyakTheme.spacing.controlHorizontal * 2
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
     ) {
-        widths.forEach { width ->
-            Box(
-                modifier =
-                    Modifier
-                        .width(width.dp)
-                        .heightIn(min = ManyakTheme.sizes.input)
-                        .clip(ManyakTheme.shapes.control)
-                        .background(ManyakTheme.colors.backgroundNeutral),
-            )
+        kind.glyphCounts.forEach { glyphs ->
+            SkeletonSizedBy(
+                alpha = alpha,
+                modifier = Modifier.width(chipPadding + with(density) { (glyphWidth * glyphs).toDp() }),
+                shape = ManyakTheme.shapes.control,
+            ) {
+                KeywordChip(name = "", selected = false, enabled = false, onClick = {})
+            }
+        }
+        if (kind.withAddButton) {
+            SkeletonSizedBy(alpha = alpha, shape = ManyakTheme.shapes.control) {
+                ManyakAddButton(
+                    label = stringResource(CreateR.string.create_add_keyword),
+                    enabled = false,
+                    onClick = {},
+                )
+            }
         }
     }
 }
+
+/**
+ * 칩 골격의 모양. 글자 수는 서버가 주는 목록(대표 장르와 인물 특징)의 순서를 본뜬 값이라, 목록이 바뀌면 줄 수만
+ * 조금 어긋난다. 특징 칩 목록은 끝에 "키워드 추가" 버튼이 붙는다.
+ */
+@Suppress("MagicNumber") // 칩 이름의 글자 수를 늘어놓은 자료라 하나씩 이름 붙일 상수가 아니다.
+internal enum class KeywordChipSkeletonKind(
+    val glyphCounts: List<Int>,
+    val withAddButton: Boolean,
+) {
+    Genre(glyphCounts = listOf(4, 2, 6, 3, 2, 2, 4, 5, 5, 3, 2, 3, 2, 2, 2), withAddButton = false),
+    ProtagonistFeature(glyphCounts = listOf(2, 2, 2, 3, 2, 3, 3, 3, 3, 4, 4, 3, 4, 3, 3), withAddButton = true),
+    SupportingFeature(glyphCounts = listOf(4, 3, 3, 4, 3, 2, 3, 5, 2, 2), withAddButton = true),
+}
+
+/** Pretendard 한글 한 글자의 폭. 글자 크기에 대한 배율이다. */
+private const val HANGUL_GLYPH_WIDTH_EM = 0.864f
 
 @Composable
 internal fun AddKeywordDialog(

@@ -4,10 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -32,10 +33,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
-import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.component.swipeBetweenTabs
@@ -234,23 +237,46 @@ private fun InboxEmpty(
     }
 }
 
+/** 카드 골격. 실제 목록과 같은 위 여백에 분류와 시각, 제목, 두 줄 본문을 [NotificationRow] 와 같은 간격으로 둔다. */
 @Composable
 private fun InboxSkeleton(modifier: Modifier) {
     val alpha = rememberSkeletonPulseAlpha()
     val loading = stringResource(NotificationR.string.inbox_loading)
-    Column(modifier.fillMaxWidth().semantics { contentDescription = loading }) {
-        repeat(6) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(top = ManyakTheme.spacing.compact)
+            .semantics { contentDescription = loading },
+    ) {
+        repeat(SKELETON_ROWS) {
             Column(
                 Modifier.padding(horizontal = ManyakTheme.spacing.gutter, vertical = ManyakTheme.spacing.compact),
                 verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
             ) {
-                SkeletonPlaceholder(alpha, Modifier.fillMaxWidth(0.3f).height(ManyakTheme.sizes.iconSmall))
-                SkeletonPlaceholder(alpha, Modifier.fillMaxWidth(0.8f).height(ManyakTheme.sizes.icon))
-                SkeletonPlaceholder(alpha, Modifier.fillMaxWidth().height(ManyakTheme.sizes.iconSmall))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SkeletonTextLine(alpha, ManyakTheme.typography.labelSmall, Modifier.width(SkeletonLabelWidth))
+                    Spacer(Modifier.weight(1f))
+                    SkeletonTextLine(alpha, ManyakTheme.typography.labelSmall, Modifier.width(SkeletonTimeWidth))
+                }
+                SkeletonTextLine(alpha, ManyakTheme.typography.bodyLarge, Modifier.fillMaxWidth(SKELETON_TITLE_WIDTH))
+                SkeletonTextLines(
+                    alpha = alpha,
+                    style = ManyakTheme.typography.bodyMedium,
+                    lines = SKELETON_BODY_LINES,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
 }
+
+private const val SKELETON_ROWS = 6
+private const val SKELETON_TITLE_WIDTH = 0.8f
+
+/** 본문은 두 줄까지 보인다. 긴 쪽에 맞춰 두면 목록이 와도 카드가 늘어나며 밀리지 않는다. */
+private const val SKELETON_BODY_LINES = 2
+private val SkeletonLabelWidth = 48.dp
+private val SkeletonTimeWidth = 40.dp
 
 @Preview(showBackground = true)
 @Composable
