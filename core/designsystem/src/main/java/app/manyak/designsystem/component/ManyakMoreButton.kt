@@ -1,6 +1,8 @@
 package app.manyak.designsystem.component
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +45,12 @@ fun RowScope.moreButtonTitleAlignment(titleStyle: TextStyle): Modifier {
     val halfGlyphHeight =
         with(LocalDensity.current) { (titleStyle.fontSize.toPx() * HANGUL_GLYPH_HEIGHT_RATIO / 2f).roundToInt() }
     return Modifier.alignBy { measured -> measured.measuredHeight / 2 + halfGlyphHeight }
+}
+
+/** 골격 제목 줄의 [ManyakMoreButton] 자리. 같은 크기와 정렬로 비워 두어 제목 줄 높이가 실제 카드와 같다. */
+@Composable
+fun RowScope.ManyakMoreButtonPlaceholder(titleStyle: TextStyle) {
+    Spacer(modifier = moreButtonTitleAlignment(titleStyle).size(MoreButtonSize))
 }
 
 private val MoreButtonSize = 24.dp

@@ -32,8 +32,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -47,11 +47,15 @@ import app.manyak.designsystem.component.ManyakAddButton
 import app.manyak.designsystem.component.ManyakDestructiveDialog
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakMoreButton
+import app.manyak.designsystem.component.ManyakMoreButtonPlaceholder
 import app.manyak.designsystem.component.ManyakOptionItem
 import app.manyak.designsystem.component.ManyakOptionsSheet
 import app.manyak.designsystem.component.ManyakOptionsSheetHeader
-import app.manyak.designsystem.component.ManyakProgressIndicator
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.moreButtonTitleAlignment
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
+import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.persona.domain.parsePersonaDescription
 import app.manyak.my.persona.domain.personaFeatureSummary
@@ -123,12 +127,7 @@ private fun PersonaListContent(
                 onRetry = { onIntent(PersonaListIntent.Retry) },
             )
 
-        personas == null -> {
-            val loading = stringResource(MyR.string.persona_list_loading)
-            Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ManyakProgressIndicator(modifier = Modifier.semantics { contentDescription = loading })
-            }
-        }
+        personas == null -> PersonaRowsSkeleton(modifier = modifier)
 
         personas.isEmpty() ->
             Column(
@@ -243,6 +242,51 @@ private fun PersonaRow(
     }
 }
 
+/**
+ * 목록을 받는 중의 줄. 실제 줄과 같은 여백에 이름 줄과 요약 두 줄 자리를 두어 목록이 올 때 줄이 움직이지 않는다.
+ * 금방 끝나는 조회에서 골격이 스쳐 지나가지 않게 지연 전에는 그리지 않는다.
+ */
+@Composable
+private fun PersonaRowsSkeleton(modifier: Modifier = Modifier) {
+    if (!rememberDelayedProgressVisibility(inProgress = true)) return
+    val loading = stringResource(MyR.string.persona_list_loading)
+    val alpha = rememberSkeletonPulseAlpha()
+    val nameStyle = ManyakTheme.typography.bodyLargeStrong
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics { contentDescription = loading },
+    ) {
+        repeat(PLACEHOLDER_ROW_COUNT) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ManyakTheme.spacing.gutter, vertical = ManyakTheme.spacing.compact),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
+                    Box(modifier = Modifier.weight(1f).alignBy(FirstBaseline)) {
+                        SkeletonTextLine(
+                            alpha = alpha,
+                            style = nameStyle,
+                            modifier = Modifier.fillMaxWidth(NAME_WIDTH_FRACTION),
+                        )
+                    }
+                    ManyakMoreButtonPlaceholder(nameStyle)
+                }
+                SkeletonTextLines(
+                    alpha = alpha,
+                    style = ManyakTheme.typography.bodyMedium,
+                    lines = SUMMARY_MAX_LINES,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun PersonaAddButton(onClick: () -> Unit) {
     ManyakAddButton(label = stringResource(MyR.string.persona_add), enabled = true, onClick = onClick)
@@ -289,6 +333,11 @@ private fun PersonaListDialogs(
 }
 
 private const val SUMMARY_MAX_LINES = 2
+
+/** 첫 화면을 채우는 만큼. 대개 몇 개뿐이라 많이 깔면 목록이 올 때 크게 줄어든다. */
+private const val PLACEHOLDER_ROW_COUNT = 3
+
+private const val NAME_WIDTH_FRACTION = 0.4f
 
 @Preview(showBackground = true, name = "페르소나 관리")
 @Composable

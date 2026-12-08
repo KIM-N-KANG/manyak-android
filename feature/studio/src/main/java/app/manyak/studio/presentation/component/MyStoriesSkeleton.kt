@@ -4,13 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -21,13 +19,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.manyak.designsystem.component.ManyakMoreButtonPlaceholder
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryBadgeScale
 import app.manyak.designsystem.component.StoryGenreBadge
-import app.manyak.designsystem.component.moreButtonTitleAlignment
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.studio.R as StudioR
@@ -164,7 +162,7 @@ private fun TitleRowPlaceholder(alpha: Float) {
                 modifier = Modifier.fillMaxWidth(TITLE_WIDTH_FRACTION),
             )
         }
-        Spacer(modifier = moreButtonTitleAlignment(titleStyle).size(MoreButtonSize))
+        ManyakMoreButtonPlaceholder(titleStyle)
     }
 }
 
@@ -193,9 +191,6 @@ private const val INTRO_LINES = 2
 
 /** 소개 둘째 줄은 끝까지 차지하는 일이 드물어 짧게 그린다. */
 private const val INTRO_LAST_LINE_WIDTH_FRACTION = 0.6f
-
-/** 카드 제목 줄 끝 더보기 버튼(ManyakMoreButton)의 상자 크기. */
-private val MoreButtonSize = 24.dp
 
 private val BadgeWidths = listOf(72.dp, 56.dp)
 private val SectionTitleWidth = 80.dp
