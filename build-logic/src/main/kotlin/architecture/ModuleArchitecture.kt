@@ -198,6 +198,7 @@ class ModuleArchitecture : AutoCloseable {
                 "notice",
                 "onboarding",
                 "credit",
+                "update",
             )
         private val infrastructure = setOf("common", "designsystem", "navigation", "analytics", "network", "auth")
         private val core = infrastructure + "report" + "testing"
