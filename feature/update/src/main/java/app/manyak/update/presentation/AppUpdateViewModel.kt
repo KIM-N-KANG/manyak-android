@@ -68,7 +68,9 @@ class AppUpdateViewModel
 
         override suspend fun handleIntent(intent: AppUpdateIntent) {
             when (intent) {
-                AppUpdateIntent.Update -> update(uiState.value.update)
+                // 화면 상태는 판정 변경이 reduce 를 거친 뒤에야 바뀐다.
+                // 연타한 두 번째 탭이 이미 닫은 안내로 스토어를 한 번 더 열지 않게 저장소 값을 읽는다.
+                AppUpdateIntent.Update -> update(repository.state.value)
                 AppUpdateIntent.Dismiss -> repository.dismissRecommendation()
             }
         }

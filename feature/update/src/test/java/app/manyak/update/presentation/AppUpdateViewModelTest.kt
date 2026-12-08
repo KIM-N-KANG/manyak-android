@@ -9,6 +9,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -112,6 +116,44 @@ class AppUpdateViewModelTest {
 
             assertEquals(AppUpdateEffect.StoreLinkUnavailable, viewModel.uiEffect.first())
         }
+
+    @Test
+    fun `권장 안내의 업데이트를 연타해도 스토어는 한 번만 연다`() =
+        runTest {
+            val repository = FakeRepository(AppUpdateState(AppUpdateRequirement.RECOMMENDED, STORE_URL))
+            val viewModel = AppUpdateViewModel(repository)
+            val effects = collectEffects(viewModel)
+
+            viewModel.onIntent(AppUpdateIntent.Update)
+            viewModel.onIntent(AppUpdateIntent.Update)
+            advanceUntilIdle()
+
+            assertEquals(listOf(AppUpdateEffect.OpenStore(STORE_URL)), effects)
+            assertEquals(1, repository.dismissals)
+        }
+
+    @Test
+    fun `다시 읽은 정책이 더는 막지 않으면 스토어를 열지도 알리지도 않는다`() =
+        runTest {
+            val repository = FakeRepository(AppUpdateState(AppUpdateRequirement.REQUIRED, null))
+            val viewModel = AppUpdateViewModel(repository)
+            val effects = collectEffects(viewModel)
+
+            viewModel.onIntent(AppUpdateIntent.Update)
+            advanceUntilIdle()
+            repository.mutableState.value = AppUpdateState(AppUpdateRequirement.NONE, STORE_URL)
+            repository.storeLink.complete(STORE_URL)
+            advanceUntilIdle()
+
+            assertEquals(emptyList<AppUpdateEffect>(), effects)
+            assertFalse(viewModel.uiState.value.findingStoreLink)
+        }
+
+    private fun TestScope.collectEffects(viewModel: AppUpdateViewModel): List<AppUpdateEffect> {
+        val effects = mutableListOf<AppUpdateEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiEffect.toList(effects) }
+        return effects
+    }
 
     private class FakeRepository(
         initial: AppUpdateState = AppUpdateState(),

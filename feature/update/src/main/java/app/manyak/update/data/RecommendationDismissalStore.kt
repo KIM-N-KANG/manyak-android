@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,21 +47,25 @@ class DataStoreRecommendationDismissalStore
 
         override suspend fun lastDismissal(): RecommendationDismissal? =
             withContext(ioDispatcher) {
-                runCatching {
+                try {
                     val preferences = dataStore.data.first()
                     val version = preferences[VERSION_KEY]?.let(AppVersion::parse)
                     val atMillis = preferences[AT_KEY]
                     if (version != null && atMillis != null) RecommendationDismissal(version, atMillis) else null
-                }.getOrNull()
+                } catch (_: IOException) {
+                    null
+                }
             }
 
         override suspend fun record(dismissal: RecommendationDismissal) {
             withContext(ioDispatcher) {
-                runCatching {
+                try {
                     dataStore.edit {
                         it[VERSION_KEY] = dismissal.version.toString()
                         it[AT_KEY] = dismissal.atMillis
                     }
+                } catch (_: IOException) {
+                    // 기록하지 못하면 다음 조회에서 안내가 한 번 더 뜰 뿐이다.
                 }
             }
         }

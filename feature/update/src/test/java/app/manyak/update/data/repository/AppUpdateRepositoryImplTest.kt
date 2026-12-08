@@ -273,6 +273,46 @@ class AppUpdateRepositoryImplTest {
             assertEquals(AppUpdateRequirement.REQUIRED, repository.state.value.requirement)
         }
 
+    @Test
+    fun `조회 중에 426을 받아 판정을 버려도 받은 스토어 링크는 남긴다`() =
+        runTest {
+            var calls = 0
+            lateinit var repository: AppUpdateRepositoryImpl
+            val api =
+                SuspendingApi {
+                    calls++
+                    // 앞뒤 전환 때 함께 나간 다른 요청이 매번 426을 받는 경우.
+                    repository.onAppUpdateRequired()
+                    policy(null, null)
+                }
+            repository = AppUpdateRepositoryImpl(api, FakeDismissalStore(), config())
+
+            repository.refresh()
+
+            assertEquals(AppUpdateState(AppUpdateRequirement.REQUIRED, STORE_URL), repository.state.value)
+            assertEquals(STORE_URL, repository.storeUrlForUpdate())
+            assertEquals(2, calls)
+        }
+
+    @Test
+    fun `조회하는 사이 권장 안내를 닫으면 그 응답으로 다시 띄우지 않는다`() =
+        runTest {
+            val store = FakeDismissalStore()
+            val repository = AppUpdateRepositoryImpl(FakeApi { policy(null, "1.12.0") }, store, config())
+            repository.refresh()
+            assertEquals(AppUpdateRequirement.RECOMMENDED, repository.state.value.requirement)
+
+            val gate = CompletableDeferred<Unit>()
+            store.readGate = gate
+            val reading = launch { repository.refresh() }
+            runCurrent()
+            repository.dismissRecommendation()
+            gate.complete(Unit)
+            reading.join()
+
+            assertEquals(AppUpdateRequirement.NONE, repository.state.value.requirement)
+        }
+
     private fun repository(response: Response<AppVersionPolicyDto>) =
         AppUpdateRepositoryImpl(FakeApi { response }, FakeDismissalStore(), config())
 
@@ -309,7 +349,14 @@ class AppUpdateRepositoryImplTest {
     private class FakeDismissalStore(
         var dismissal: RecommendationDismissal? = null,
     ) : RecommendationDismissalStore {
-        override suspend fun lastDismissal(): RecommendationDismissal? = dismissal
+        /** 정해 두면 기록을 읽는 도중 멈춘다. 읽은 뒤에 닫는 경쟁을 만든다. */
+        var readGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun lastDismissal(): RecommendationDismissal? {
+            val read = dismissal
+            readGate?.await()
+            return read
+        }
 
         override suspend fun record(dismissal: RecommendationDismissal) {
             this.dismissal = dismissal

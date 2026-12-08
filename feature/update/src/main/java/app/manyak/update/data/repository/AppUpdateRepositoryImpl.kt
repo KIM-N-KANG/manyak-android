@@ -48,6 +48,9 @@ class AppUpdateRepositoryImpl
         /** 받은 426의 수. 조회를 보낸 뒤 늘었으면 그 응답은 426보다 앞선 판정이다. */
         private val rejections = AtomicLong()
 
+        /** 권장 안내를 닫은 수. 조회가 닫은 기록을 읽은 뒤에 닫았으면 그 조회의 권장 판정은 이미 닫힌 안내다. */
+        private val dismissCount = AtomicLong()
+
         /** 띄운 권장 안내의 권장 버전. 닫으면 이 버전을 기록한다. */
         @Volatile
         private var shownRecommendation: AppVersion? = null
@@ -73,17 +76,23 @@ class AppUpdateRepositoryImpl
         }
 
         override suspend fun dismissRecommendation() {
-            shownRecommendation?.let { dismissals.record(RecommendationDismissal(it, System.currentTimeMillis())) }
+            dismissCount.incrementAndGet()
+            val shown = shownRecommendation
             mutableState.update {
                 val recommended = it.requirement == AppUpdateRequirement.RECOMMENDED
                 if (recommended) it.copy(requirement = AppUpdateRequirement.NONE) else it
             }
+            shown?.let { dismissals.record(RecommendationDismissal(it, System.currentTimeMillis())) }
         }
 
-        /** 426보다 먼저 보낸 조회의 응답은 버리고 한 번 더 읽는다. 늦게 온 이전 판정이 필수 화면을 걷으면 안 된다. */
+        /**
+         * 426보다 먼저 보낸 조회의 판정은 버리고 한 번 더 읽는다. 늦게 온 이전 판정이 필수 화면을 걷으면 안 된다.
+         * 링크는 판정과 달리 늦게 와도 맞는 값이라 버리지 않는다. 버리면 필수 화면 버튼이 링크를 받고도 열 수 없다고 알린다.
+         */
         private suspend fun readPolicy() {
             repeat(MAX_READS) {
                 val rejectionsBefore = rejections.get()
+                val dismissesBefore = dismissCount.get()
                 val policy =
                     when (val result = apiCall { api.androidPolicy() }) {
                         is DomainResult.Success -> result.value.toEntity()
@@ -91,15 +100,33 @@ class AppUpdateRepositoryImpl
                     }
                 // 버전을 모르면 정책으로 막지 않고, 426으로 띄운 화면의 버튼이 열 링크만 받는다.
                 val requirement = currentVersion?.let { requirementOf(policy, it) }
-                var applied = false
+                var applied: AppUpdateRequirement? = null
                 mutableState.update {
-                    applied = rejections.get() == rejectionsBefore
-                    if (applied) AppUpdateState(requirement ?: it.requirement, policy.storeUrl) else it
+                    if (rejections.get() != rejectionsBefore) {
+                        applied = null
+                        return@update it.copy(storeUrl = policy.storeUrl ?: it.storeUrl)
+                    }
+                    val settled = settle(requirement, dismissesBefore) ?: it.requirement
+                    applied = settled
+                    AppUpdateState(settled, policy.storeUrl)
                 }
-                if (applied) {
-                    shownRecommendation = policy.recommended.takeIf { requirement == AppUpdateRequirement.RECOMMENDED }
+                if (applied != null) {
+                    shownRecommendation = policy.recommended.takeIf { applied == AppUpdateRequirement.RECOMMENDED }
                     return
                 }
+            }
+        }
+
+        /** 조회하는 사이 안내를 닫았으면 그 응답으로 다시 띄우지 않는다. */
+        private fun settle(
+            requirement: AppUpdateRequirement?,
+            dismissesBefore: Long,
+        ): AppUpdateRequirement? {
+            val dismissedMeanwhile = dismissCount.get() != dismissesBefore
+            return if (requirement == AppUpdateRequirement.RECOMMENDED && dismissedMeanwhile) {
+                AppUpdateRequirement.NONE
+            } else {
+                requirement
             }
         }
 
