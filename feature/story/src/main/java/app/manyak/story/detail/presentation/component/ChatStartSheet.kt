@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.manyak.common.entity.persona.Persona
 import app.manyak.designsystem.component.ManyakBottomSheet
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.text.PassageSegment
 import app.manyak.designsystem.text.parsePassageSegments
 import app.manyak.designsystem.theme.ManyakTheme
@@ -291,19 +293,26 @@ private fun <T> ChoiceList(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (checkedIndex - 2).coerceAtLeast(0))
     val bottomPadding = if (footer != null) ManyakTheme.spacing.inline else ManyakTheme.spacing.compact
     Column(modifier = Modifier.padding(horizontal = ManyakTheme.spacing.compact)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = ManyakTheme.sizes.choiceListMaxHeight),
-            state = listState,
-            contentPadding = PaddingValues(bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
-        ) {
-            items(options) { option ->
-                ChoiceItem(
-                    label = option.label,
-                    checked = option.value == selected,
-                    onClick = { onSelect(option.value) },
-                )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = ManyakTheme.sizes.choiceListMaxHeight),
+                state = listState,
+                contentPadding = PaddingValues(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
+            ) {
+                items(options) { option ->
+                    ChoiceItem(
+                        label = option.label,
+                        checked = option.value == selected,
+                        onClick = { onSelect(option.value) },
+                    )
+                }
             }
+            ScrollEdgeFade(
+                state = listState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                surface = ManyakTheme.colors.backgroundNeutralRaised,
+            )
         }
         if (footer != null) {
             Column(

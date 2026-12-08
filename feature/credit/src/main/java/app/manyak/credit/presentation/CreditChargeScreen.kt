@@ -3,12 +3,15 @@ package app.manyak.credit.presentation
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -26,8 +29,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -51,8 +59,11 @@ import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.credit.R
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
+import app.manyak.designsystem.component.remainingForwardScrollPx
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.component.swipeBetweenTabs
 import app.manyak.designsystem.credit.CreditAmountText
@@ -67,9 +78,8 @@ import app.manyak.designsystem.R as DesignsystemR
 /**
  * 이프 충전.
  *
- * 잔액 상자와 탭 줄은 화면 위에 고정하고 탭 내용만 스크롤한다 — 잔액은 어느 탭에서 무엇을 하든
- * 계속 보여야 하는 값이라, 스크롤을 따라 올려 보내면 출석하러 들어온 사람이 지금 얼마인지 모르는
- * 채로 버튼을 누르게 된다.
+ * 잔액 상자는 탭 내용과 함께 위로 올라가고 탭 줄은 헤더 바로 아래에 남는다. 잔액은 어느 탭에서 무엇을 하든
+ * 보여야 하는 값이라, 상자의 숫자가 헤더 뒤로 들어가는 만큼 헤더 오른쪽에 같은 잔액을 띄운다.
  */
 @Composable
 fun CreditChargeScreen(
@@ -121,23 +131,98 @@ fun CreditChargeScreen(
     // 결제 화면은 이 화면 위에 뜨므로 닫히면 다시 앞에 온다.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onIntent(CreditChargeIntent.ScreenResumed) }
 
+    CreditChargeContent(
+        initialTab = initialTab,
+        state = state,
+        onBack = onBack,
+        onIntent = viewModel::onIntent,
+        inviteEntry = inviteEntry,
+        modifier = modifier,
+    )
+}
+
+/** 헤더, 접히는 잔액 상자, 탭 줄과 고른 탭의 내용. */
+@Composable
+private fun CreditChargeContent(
+    initialTab: CreditChargeInitialTab,
+    state: CreditChargeUiState,
+    onBack: () -> Unit,
+    onIntent: (CreditChargeIntent) -> Unit,
+    inviteEntry: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val collapse = rememberBalanceCollapseState()
+    val amountLine = remember { AmountLine() }
     Column(
         modifier =
             modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        ManyakDetailHeader(titleRes = R.string.credit_charge_title, onBack = onBack)
-        CreditBalanceBox(
-            balance = state.balance,
-            modifier = Modifier.padding(horizontal = ManyakTheme.spacing.gutter),
+        ManyakDetailHeader(
+            titleRes = R.string.credit_charge_title,
+            onBack = onBack,
+            trailing = {
+                HeaderBalance(
+                    balance = state.balance,
+                    revealProgress = { amountLine.revealProgress(collapse.collapsedPx) },
+                )
+            },
         )
+        CollapsibleBalance(collapse = collapse, amountLine = amountLine) {
+            CreditBalanceBox(
+                balance = state.balance,
+                modifier = Modifier.padding(horizontal = ManyakTheme.spacing.gutter),
+                amountModifier = Modifier.onPlaced(amountLine::onAmountPlaced),
+            )
+            Spacer(modifier = Modifier.height(ManyakTheme.spacing.gutter))
+        }
         CreditChargeTabs(
             initialTab = initialTab,
             state = state,
-            onIntent = viewModel::onIntent,
+            collapse = collapse,
+            onIntent = onIntent,
             inviteEntry = inviteEntry,
         )
+    }
+}
+
+/**
+ * 헤더 오른쪽의 작은 잔액. 상자의 숫자가 헤더로 들어가는 것처럼 아래에서 살짝 올라오며 나타난다.
+ * 같은 잔액을 상자가 이미 읽어 주므로 화면 낭독기에서는 뺀다.
+ */
+@Composable
+private fun HeaderBalance(
+    balance: Long?,
+    revealProgress: () -> Float,
+) {
+    val style = ManyakTheme.typography.bodyLargeStrong.copy(fontFeatureSettings = "tnum")
+    val rise = with(LocalDensity.current) { ManyakTheme.spacing.compact.toPx() }
+    Box(
+        modifier =
+            Modifier
+                .graphicsLayer {
+                    val progress = revealProgress()
+                    alpha = progress
+                    translationY = (1f - progress) * rise
+                }.clearAndSetSemantics {},
+    ) {
+        if (balance == null) {
+            // 숨어 있는 동안에도 맥동은 돌므로 값을 그리기 단계에서만 읽어 헤더를 프레임마다 다시 구성하지 않는다.
+            val pulse = rememberSkeletonPulse()
+            SkeletonSizedBy(
+                alpha = 1f,
+                modifier = Modifier.width(HeaderSkeletonWidth).graphicsLayer { alpha = pulse.value },
+            ) {
+                CreditAmountText(amount = "", style = style, color = ManyakTheme.colors.text)
+            }
+        } else {
+            CreditAmountText(
+                amount = remember(balance) { NumberFormat.getInstance().format(balance) },
+                style = style,
+                color = ManyakTheme.colors.text,
+            )
+        }
     }
 }
 
@@ -146,6 +231,7 @@ fun CreditChargeScreen(
 private fun ColumnScope.CreditChargeTabs(
     initialTab: CreditChargeInitialTab,
     state: CreditChargeUiState,
+    collapse: BalanceCollapseState,
     onIntent: (CreditChargeIntent) -> Unit,
     inviteEntry: @Composable () -> Unit,
 ) {
@@ -154,14 +240,14 @@ private fun ColumnScope.CreditChargeTabs(
     val analytics = LocalAnalytics.current
     val selectTab: (CreditChargeTab) -> Unit = { tab ->
         // 같은 탭 재선택은 전환이 아니다.
-        if (tab != selectedTab) analytics.track(AnalyticsEvent.CreditChargeTabSelected(tab.name.lowercase()))
+        if (tab != selectedTab) {
+            analytics.track(AnalyticsEvent.CreditChargeTabSelected(tab.name.lowercase()))
+            // 탭 내용은 새로 그려져 맨 위에서 시작하므로 상자도 함께 편다.
+            collapse.expand()
+        }
         selectedTab = tab
     }
-    CreditChargeTabRow(
-        selected = selectedTab,
-        onSelect = selectTab,
-        modifier = Modifier.padding(top = ManyakTheme.spacing.gutter),
-    )
+    CreditChargeTabRow(selected = selectedTab, onSelect = selectTab)
     val contentModifier =
         Modifier.weight(1f).swipeBetweenTabs(
             selectedIndex = selectedTab.ordinal,
@@ -172,6 +258,7 @@ private fun ColumnScope.CreditChargeTabs(
         CreditChargeTab.PURCHASE ->
             CreditPurchaseTab(
                 state = state,
+                collapse = collapse,
                 onIntent = onIntent,
                 modifier = contentModifier,
             )
@@ -179,6 +266,7 @@ private fun ColumnScope.CreditChargeTabs(
         CreditChargeTab.FREE ->
             CreditFreeChargeTab(
                 state = state,
+                collapse = collapse,
                 onIntent = onIntent,
                 inviteEntry = inviteEntry,
                 modifier = contentModifier,
@@ -187,6 +275,7 @@ private fun ColumnScope.CreditChargeTabs(
         CreditChargeTab.HISTORY ->
             CreditHistoryTab(
                 state = state,
+                collapse = collapse,
                 onIntent = onIntent,
                 modifier = contentModifier,
             )
@@ -197,11 +286,14 @@ private fun ColumnScope.CreditChargeTabs(
 @Composable
 private fun CreditHistoryTab(
     state: CreditChargeUiState,
+    collapse: BalanceCollapseState,
     onIntent: (CreditChargeIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val history = state.history
     val listState = rememberLazyListState()
+    val collapseConnection =
+        remember(collapse, listState) { collapse.connection { listState.layoutInfo.remainingForwardScrollPx() } }
     LoadMoreWhenListEnds(
         listState = listState,
         enabled = history.canLoadMore,
@@ -216,7 +308,7 @@ private fun CreditHistoryTab(
         contentPadding = PaddingValues(),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
             state = listState,
             contentPadding =
                 PaddingValues(
@@ -244,6 +336,7 @@ private fun CreditHistoryTab(
                 )
             }
         }
+        ScrollEdgeFade(state = listState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -252,6 +345,7 @@ private fun CreditHistoryTab(
 private fun CreditBalanceBox(
     balance: Long?,
     modifier: Modifier = Modifier,
+    amountModifier: Modifier = Modifier,
 ) {
     val amountStyle = ManyakTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
     Column(
@@ -273,13 +367,13 @@ private fun CreditBalanceBox(
             val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
             SkeletonSizedBy(
                 alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f,
-                modifier = Modifier.align(Alignment.End).width(BalanceSkeletonWidth),
+                modifier = amountModifier.align(Alignment.End).width(BalanceSkeletonWidth),
             ) {
                 CreditAmountText(amount = "", style = amountStyle, color = ManyakTheme.colors.text)
             }
         } else {
             CreditAmountText(
-                modifier = Modifier.align(Alignment.End),
+                modifier = amountModifier.align(Alignment.End),
                 amount = remember(balance) { NumberFormat.getInstance().format(balance) },
                 style = amountStyle,
                 color = ManyakTheme.colors.text,
@@ -289,6 +383,7 @@ private fun CreditBalanceBox(
 }
 
 private val BalanceSkeletonWidth = 96.dp
+private val HeaderSkeletonWidth = 64.dp
 
 @Preview(showBackground = true, name = "이프 충전 · 내역")
 @Composable
@@ -322,6 +417,7 @@ private fun CreditHistoryTabPreview() {
                                 ),
                         ),
                 ),
+            collapse = rememberBalanceCollapseState(),
             onIntent = {},
         )
     }

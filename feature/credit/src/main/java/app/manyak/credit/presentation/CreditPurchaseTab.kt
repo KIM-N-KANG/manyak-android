@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -36,6 +37,7 @@ import app.manyak.credit.entity.CreditProduct
 import app.manyak.credit.entity.PurchasableProduct
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakProgressIndicator
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
@@ -52,6 +54,7 @@ import app.manyak.designsystem.R as DesignsystemR
 @Composable
 internal fun CreditPurchaseTab(
     state: CreditChargeUiState,
+    collapse: BalanceCollapseState,
     onIntent: (CreditChargeIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -66,23 +69,30 @@ internal fun CreditPurchaseTab(
         CreditProductsUiState.Loading -> ProductSkeleton(modifier = modifier)
 
         is CreditProductsUiState.Loaded ->
-            Column(
-                modifier =
-                    modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = ManyakTheme.spacing.compact, bottom = ManyakTheme.spacing.screenBottom),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter)) {
-                    products.items.forEach { item ->
-                        ProductRow(
-                            item = item,
-                            purchasingProductId = state.purchasingProductId,
-                            onPurchase = { onIntent(CreditChargeIntent.Purchase(item.product.productId)) },
-                        )
+            Box(modifier = modifier.fillMaxSize()) {
+                val scrollState = rememberScrollState()
+                val collapseConnection =
+                    remember(collapse, scrollState) { collapse.connection { scrollState.maxValue - scrollState.value } }
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .nestedScroll(collapseConnection)
+                            .verticalScroll(scrollState)
+                            .padding(top = ManyakTheme.spacing.compact, bottom = ManyakTheme.spacing.screenBottom),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter)) {
+                        products.items.forEach { item ->
+                            ProductRow(
+                                item = item,
+                                purchasingProductId = state.purchasingProductId,
+                                onPurchase = { onIntent(CreditChargeIntent.Purchase(item.product.productId)) },
+                            )
+                        }
                     }
+                    PurchaseNotice(modifier = Modifier.padding(top = ManyakTheme.spacing.block))
                 }
-                PurchaseNotice(modifier = Modifier.padding(top = ManyakTheme.spacing.block))
+                ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
             }
     }
 }
@@ -282,6 +292,7 @@ private val SkeletonButtonWidth = 96.dp
 private fun CreditPurchaseTabPreview() {
     ManyakTheme(darkTheme = false) {
         CreditPurchaseTab(
+            collapse = rememberBalanceCollapseState(),
             state =
                 CreditChargeUiState(
                     balance = 3230,

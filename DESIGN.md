@@ -41,7 +41,7 @@
 | 시트, 창, 팝업 | `ManyakBottomSheet`, `ManyakOptionsSheet`, `ManyakOptionItem`, `ManyakDialog`, `ManyakConfirmDialog`, `ManyakDestructiveDialog`, `ManyakPopup`, `CreateTutorialDialog` |
 | 셸 | `ManyakBrandHeader`, `ManyakSectionHeader`, `ManyakDetailHeader`, `ManyakNavigationBar`, `ManyakNavigationItem`, `ManyakPullToRefreshBox`, `SystemBarIconRequests`, `BusinessInfoFooter`(홈과 마이 하단 사업자 정보) |
 | 스토리 표시 | `StoryCover`, `StoryCoverBadge`, `StoryThumbnail`, `StoryBadgeScale`, `StoryGenreBadge`, `StoryGenreBadges`, `MetaChip`, `Modifier.coverBackdrop`, `CharacterImage`, `FullscreenImageViewer` |
-| 상태와 목록 | `ManyakProgressIndicator`, `rememberDelayedProgressVisibility`, `SkeletonPlaceholder`, `SkeletonSizedBy`, `SkeletonTextLine`, `SkeletonTextLines`, `LoadFailedContent`, `LoadMoreFooter`, `ScrollEdgeFade`, `CyclingPhrases`, `rememberTextShimmerBrush` |
+| 상태와 목록 | `ManyakProgressIndicator`, `rememberDelayedProgressVisibility`, `SkeletonPlaceholder`, `SkeletonSizedBy`, `SkeletonTextLine`, `SkeletonTextLines`, `LoadFailedContent`, `LoadMoreFooter`, `ScrollEdgeFade`, `LazyListLayoutInfo.remainingForwardScrollPx`, `CyclingPhrases`, `rememberTextShimmerBrush` |
 | 배치와 모션 | `withScreenMargins`, `withRowListMargins`, `RowRevealTransition`, `Modifier.swipeBetweenTabs` |
 | 그림 | `ManyakLogo`, `DrawScope.drawManyakMascot` |
 
@@ -172,6 +172,7 @@
 
 - 화면 좌우는 `spacing.gutter`, 스크롤 영역 하단은 `spacing.screenBottom`입니다. 셸이 넘긴 콘텐츠 여백에 이 값을 더할 때는 `withScreenMargins`를 씁니다.
 - **하단 탭 셸을 두르는 목록은 `spacing.screenBottom` 대신 그 목록의 리듬에 맞춥니다**(`withRowListMargins`). 홈과 제작 그리드는 행 사이 간격과 같은 `spacing.gutter`, 채팅 목록은 카드의 세로 여백과 같은 `spacing.compact`입니다. 늘 떠 있는 탭 바가 이미 끝을 알리기 때문입니다. 셸이 없는 전체 화면(채팅방, 제작 퍼널)은 `spacing.screenBottom`을 그대로 씁니다.
+- **셸 밖 화면과 시트의 스크롤 영역은 아래 끝에 페이드를 둡니다**(`ScrollEdgeFade(state)`). 스크롤 상태를 받는 형태는 아래에 더 볼 내용이 있을 때만 보이고, 끝에 다가가는 마지막 96dp 동안 옅어져 끝에서는 사라집니다. 내용이 한 화면에 들어오면 그리지 않습니다. 웹의 하단 스크롤 페이드와 같은 자리에 둡니다. 하단 탭 셸을 두르는 탭 첫 화면에는 두지 않고, 고정 버튼이 늘 겹치는 자리(제작 퍼널, 채팅 입력창, 스토리 상세 CTA)는 상태 없이 늘 떠 있는 형태를 씁니다. 바탕이 `colors.surface`가 아니면 그 바탕색을 넘깁니다.
 - 섹션 사이는 `spacing.section`, 성격이 다른 큰 구획 사이는 `spacing.block`입니다.
 - 시스템 인셋은 `enableEdgeToEdge()`와 `Scaffold`의 `innerPadding`으로 처리하고 화면 여백은 그 안쪽에 얹습니다.
 
@@ -320,9 +321,9 @@
 셸 컴포넌트는 **M3 컴포넌트 위에 색만 얹어** 만듭니다. 인셋, 높이, 터치 타깃, 시맨틱을 직접 계산하지 않기 위해서이고 이 시스템에 없는 요소만 지웁니다.
 
 - **브랜드 헤더와 섹션 헤더**(`ManyakBrandHeader`, `ManyakSectionHeader`): 메인 탭 상단. 홈은 로고만, 나머지 탭은 제목(`typography.titleLarge`)만 둡니다. `TopAppBar` 위에 배경 `colors.surface`와 제목 색 `colors.text`를 얹고, 좌우 여백은 앱 바 기본값 16dp라 `spacing.gutter`와 같습니다. 높이는 최소 64dp이고 제목이 커지면 함께 늘어나며, 구분선과 그림자는 없습니다.
-- **하위 화면 헤더**(`ManyakDetailHeader`): 셸 밖 하위 목적지(마이 하위 화면, 이프 충전)의 앱 바. 뒤로가기와 제목(`typography.bodyLargeStrong`), 제목 옆 요소를 둡니다. 섹션 헤더보다 한 단 작은 것은 화면 이름이 아니라 지금 보고 있는 것의 이름이라 길어질 수 있기 때문이고, 한 줄로 자릅니다. 스토리 상세와 채팅방은 각자 헤더를 그립니다.
+- **하위 화면 헤더**(`ManyakDetailHeader`): 셸 밖 하위 목적지(마이 하위 화면, 이프 충전)의 앱 바. 뒤로가기와 제목(`typography.bodyLargeStrong`), 제목 옆 요소와 오른쪽 끝 표시(`trailing`, 끝을 gutter 선에 맞춤)를 둡니다. 이프 충전은 잔액 상자의 숫자가 헤더 뒤로 들어가는 만큼 오른쪽 끝에 같은 잔액을 띄웁니다. 섹션 헤더보다 한 단 작은 것은 화면 이름이 아니라 지금 보고 있는 것의 이름이라 길어질 수 있기 때문이고, 한 줄로 자릅니다. 스토리 상세와 채팅방은 각자 헤더를 그립니다.
 - **하단 탭 바**(`ManyakNavigationBar`): 홈, 채팅, 제작, 탐색, 마이 고정 5탭([공통 UI 요구사항](../knk-harness/docs/ui/2-2-REQUIREMENTS.md#2-2-1-적용-범위)). 배경 `colors.surface`, 위쪽 `colors.border` 1dp. 아이콘(`sizes.tabIcon`) 아래 이름 `typography.labelSmall`. 선택은 filled 아이콘 + `colors.text`, 비선택은 outline 아이콘 + `colors.textSubtle`이고 아이콘과 라벨이 같은 색입니다.
-- **사업자 정보 푸터**(`BusinessInfoFooter`): 홈 섹션 목록과 마이 메뉴 바로 아래에 붙는 같은 푸터. 위 내용과 48dp(`spacing.block` + `spacing.gutter`)를 푸터가 갖고, 좌우 `spacing.gutter` 안쪽에 `colors.border` 1dp 가로 구분선, 그 아래 `spacing.gutter`에 라벨과 값 쌍을 `typography.bodySmall` + `colors.textSubtle`로 쌍 단위 줄 바꿈합니다. 아래 문서 링크 세 개는 최소 `sizes.control` 높이 버튼이고 좁으면 다음 줄로 넘기고 세로선은 같은 줄의 링크 사이에만 둡니다. 바탕은 화면과 같고 화면 맨 아래로 밀지 않으며, 홈의 첫 로딩, 빈 상태, 오류 상태에서는 안내 아래 화면 끝에 둡니다.
+- **사업자 정보 푸터**(`BusinessInfoFooter`): 홈 섹션 목록과 마이 메뉴 바로 아래에 붙는 같은 푸터. 위 내용과 48dp(`spacing.block` + `spacing.gutter`)를 푸터가 갖고, 좌우 `spacing.gutter` 안쪽에 `colors.border` 1dp 가로 구분선, 그 아래 `spacing.gutter`에 라벨과 값 쌍을 `typography.bodySmall` + `colors.textSubtle`로 쌍 단위 줄 바꿈합니다. 아래 문서 링크 세 개는 최소 `sizes.control` 높이 버튼이고 좁으면 다음 줄로 넘기고 세로선은 같은 줄의 링크 사이에만 둡니다. 바탕은 화면과 같고 화면 맨 아래로 밀지 않으며, 홈의 빈 상태와 오류 상태에서는 안내 아래 화면 끝에 둡니다. 홈 첫 로딩 골격과 골격이 뜨기 전 지연 구간에는 그리지 않습니다.
   - 라벨이 이름을 맡으므로 아이콘은 장식으로 두고 접근성 이름을 붙이지 않습니다. 둘 다 붙이면 같은 이름을 두 번 읽습니다.
   - 위쪽 경계선은 바 배경이 화면 바탕과 같고 콘텐츠가 바 아래로 흘러 들어가기 때문에 둡니다. 그림자를 쓰지 않으니 경계선이 유일한 수단입니다. 상단 헤더는 위로 흐르는 것이 없어 두지 않습니다.
   - `NavigationBar` 위에서 알약 선택 표시자(투명)와 리플을 지웁니다. 아이콘 모양과 색이 곧바로 바뀌는 것이 반응입니다.

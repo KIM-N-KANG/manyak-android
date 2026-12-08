@@ -1,6 +1,7 @@
 package app.manyak.notice.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +28,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakNeutralButton
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
@@ -93,22 +95,27 @@ private fun NoticeBody(
     notice: NoticeDetail,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ManyakTheme.spacing.gutter)
-                .padding(top = ManyakTheme.spacing.gutter, bottom = ManyakTheme.spacing.screenBottom),
-        verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.passage),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
-            NoticeTagBadge(notice.tag)
-            Text(text = notice.title, style = ManyakTheme.typography.titleLarge, color = ManyakTheme.colors.text)
-            NoticeDates(notice)
+    val scrollState = rememberScrollState()
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = ManyakTheme.spacing.gutter)
+                    .padding(top = ManyakTheme.spacing.gutter, bottom = ManyakTheme.spacing.screenBottom),
+            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.passage),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
+                NoticeTagBadge(notice.tag)
+                Text(text = notice.title, style = ManyakTheme.typography.titleLarge, color = ManyakTheme.colors.text)
+                NoticeDates(notice)
+            }
+            // 서버가 가공하지 않는 평문이라 줄바꿈만 살려 그대로 그린다. 서사 서체(bodyReading)는 스토리 본문
+            // 전용이라 운영 안내문에는 UI 서체를 쓴다.
+            Text(text = notice.body, style = ManyakTheme.typography.bodyLarge, color = ManyakTheme.colors.text)
         }
-        // 서버가 가공하지 않는 평문이라 줄바꿈만 살려 그대로 그린다. 서사 서체(bodyReading)는 스토리 본문
-        // 전용이라 운영 안내문에는 UI 서체를 쓴다.
-        Text(text = notice.body, style = ManyakTheme.typography.bodyLarge, color = ManyakTheme.colors.text)
+        ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

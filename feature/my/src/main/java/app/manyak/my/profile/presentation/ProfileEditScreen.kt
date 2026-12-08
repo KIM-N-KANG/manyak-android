@@ -49,6 +49,7 @@ import app.manyak.designsystem.component.ManyakDestructiveDialog
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakInputCounter
 import app.manyak.designsystem.component.ManyakTextField
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
@@ -224,22 +225,26 @@ private fun ProfileEditContent(
                 .fillMaxSize()
                 .padding(horizontal = ManyakTheme.spacing.gutter),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = ManyakTheme.spacing.gutter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
-        ) {
-            ProfileImageButton(
-                imageUrl = state.imageUrl,
-                thumbnailBase64 = state.imageThumbnailBase64,
-                enabled = !state.isSubmitting,
-                onClick = { onIntent(ProfileEditIntent.OpenPresetSheet) },
-            )
-            NicknameField(state = state, onIntent = onIntent)
+        val scrollState = rememberScrollState()
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(vertical = ManyakTheme.spacing.gutter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+            ) {
+                ProfileImageButton(
+                    imageUrl = state.imageUrl,
+                    thumbnailBase64 = state.imageThumbnailBase64,
+                    enabled = !state.isSubmitting,
+                    onClick = { onIntent(ProfileEditIntent.OpenPresetSheet) },
+                )
+                NicknameField(state = state, onIntent = onIntent)
+            }
+            ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
         }
         // IME 가 열리면 버튼 자리를 콘텐츠에 돌려 입력 칸이 키보드 위로 스크롤되게 한다.
         if (!WindowInsets.isImeVisible) {

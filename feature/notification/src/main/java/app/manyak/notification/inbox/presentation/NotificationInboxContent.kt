@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
@@ -182,6 +183,7 @@ private fun InboxList(
                         }
                     }
                 }
+                ScrollEdgeFade(state = listState, modifier = Modifier.align(Alignment.BottomCenter))
             }
     }
 }

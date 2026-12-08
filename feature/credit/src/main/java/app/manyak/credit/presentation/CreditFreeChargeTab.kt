@@ -17,8 +17,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -27,6 +29,7 @@ import app.manyak.common.presentation.credit.creditAmountText
 import app.manyak.credit.R
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.credit.creditAmountSentence
 import app.manyak.designsystem.theme.ManyakTheme
 
@@ -42,6 +45,7 @@ import app.manyak.designsystem.theme.ManyakTheme
 @Composable
 internal fun CreditFreeChargeTab(
     state: CreditChargeUiState,
+    collapse: BalanceCollapseState,
     onIntent: (CreditChargeIntent) -> Unit,
     inviteEntry: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -53,11 +57,15 @@ internal fun CreditFreeChargeTab(
         // 헤더가 탭 위에 따로 있어 표시자를 내려 둘 chrome 이 없다.
         contentPadding = PaddingValues(),
     ) {
+        val scrollState = rememberScrollState()
+        val collapseConnection =
+            remember(collapse, scrollState) { collapse.connection { scrollState.maxValue - scrollState.value } }
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .nestedScroll(collapseConnection)
+                    .verticalScroll(scrollState)
                     .padding(
                         top = ManyakTheme.spacing.gutter,
                         bottom = ManyakTheme.spacing.screenBottom,
@@ -67,6 +75,7 @@ internal fun CreditFreeChargeTab(
             Spacer(Modifier.height(ManyakTheme.spacing.block))
             inviteEntry()
         }
+        ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -168,6 +177,7 @@ private fun AttendanceNotes(modifier: Modifier = Modifier) {
 private fun CreditFreeChargeTabPreview() {
     ManyakTheme(darkTheme = false) {
         CreditFreeChargeTab(
+            collapse = rememberBalanceCollapseState(),
             state = CreditChargeUiState(balance = 3230, attendedToday = false),
             onIntent = {},
             inviteEntry = {},

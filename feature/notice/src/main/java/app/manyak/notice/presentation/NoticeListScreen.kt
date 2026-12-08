@@ -50,6 +50,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.StoryBadgeScale
@@ -155,6 +156,7 @@ private fun NoticeRows(
             onOpenNotice = onOpenNotice,
             onIntent = onIntent,
         )
+        ScrollEdgeFade(state = listState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

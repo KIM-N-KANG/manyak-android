@@ -7,6 +7,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +51,7 @@ import app.manyak.common.presentation.share.shareText
 import app.manyak.designsystem.component.FocusScrollMargin
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakTextField
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
@@ -122,22 +124,26 @@ private fun InviteContent(
     onIntent: (InviteIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ManyakTheme.spacing.gutter)
-                .padding(top = ManyakTheme.spacing.gutter, bottom = ManyakTheme.spacing.screenBottom),
-        verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
-    ) {
-        InviteHeadline()
-        Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
-            InviteCodeCard(state = state, onRetry = { onIntent(InviteIntent.Retry) })
-            InviteShareActions(state = state)
+    val scrollState = rememberScrollState()
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = ManyakTheme.spacing.gutter)
+                    .padding(top = ManyakTheme.spacing.gutter, bottom = ManyakTheme.spacing.screenBottom),
+            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+        ) {
+            InviteHeadline()
+            Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact)) {
+                InviteCodeCard(state = state, onRetry = { onIntent(InviteIntent.Retry) })
+                InviteShareActions(state = state)
+            }
+            InviteRedeemSection(state = state, onIntent = onIntent)
+            InviteGuide()
         }
-        InviteRedeemSection(state = state, onIntent = onIntent)
-        InviteGuide()
+        ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

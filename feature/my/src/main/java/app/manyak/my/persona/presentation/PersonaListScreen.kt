@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import app.manyak.designsystem.component.ManyakMoreButtonPlaceholder
 import app.manyak.designsystem.component.ManyakOptionItem
 import app.manyak.designsystem.component.ManyakOptionsSheet
 import app.manyak.designsystem.component.ManyakOptionsSheetHeader
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.moreButtonTitleAlignment
@@ -155,30 +157,34 @@ private fun PersonaRows(
 ) {
     // 펼침은 이 화면만 아는 표현 상태라 저장소에 두지 않는다. 회전해도 펼친 줄이 그대로 남게 저장한다.
     var expandedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
-    LazyColumn(modifier = modifier.fillMaxWidth()) {
-        items(personas, key = Persona::id) { persona ->
-            val expanded = persona.id in expandedIds
-            PersonaRow(
-                persona = persona,
-                expanded = expanded,
-                onToggle = {
-                    expandedIds = if (expanded) expandedIds - persona.id else expandedIds + persona.id
-                },
-                onOpenOptions = { onIntent(PersonaListIntent.OpenOptions(persona)) },
-            )
-        }
-        item {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ManyakTheme.spacing.gutter)
-                        .padding(top = ManyakTheme.spacing.compact, bottom = ManyakTheme.spacing.gutter),
-                contentAlignment = Alignment.Center,
-            ) {
-                PersonaAddButton(onClick = { onIntent(PersonaListIntent.Create) })
+    val listState = rememberLazyListState()
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
+            items(personas, key = Persona::id) { persona ->
+                val expanded = persona.id in expandedIds
+                PersonaRow(
+                    persona = persona,
+                    expanded = expanded,
+                    onToggle = {
+                        expandedIds = if (expanded) expandedIds - persona.id else expandedIds + persona.id
+                    },
+                    onOpenOptions = { onIntent(PersonaListIntent.OpenOptions(persona)) },
+                )
+            }
+            item {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ManyakTheme.spacing.gutter)
+                            .padding(top = ManyakTheme.spacing.compact, bottom = ManyakTheme.spacing.gutter),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PersonaAddButton(onClick = { onIntent(PersonaListIntent.Create) })
+                }
             }
         }
+        ScrollEdgeFade(state = listState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

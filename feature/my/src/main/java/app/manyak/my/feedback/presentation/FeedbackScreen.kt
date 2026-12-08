@@ -2,6 +2,7 @@ package app.manyak.my.feedback.presentation
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -34,6 +36,7 @@ import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakInputCounter
 import app.manyak.designsystem.component.ManyakMultilineTextField
 import app.manyak.designsystem.component.ManyakTextField
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.MyFieldLabel
 import app.manyak.my.presentation.component.MyFieldMessage
@@ -97,19 +100,23 @@ private fun FeedbackContent(
                 .fillMaxSize()
                 .padding(horizontal = ManyakTheme.spacing.gutter),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = ManyakTheme.spacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
-        ) {
-            FeedbackHeadline()
-            Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.section)) {
-                FeedbackBodyField(state = state, onIntent = onIntent)
-                FeedbackEmailField(state = state, onIntent = onIntent)
+        val scrollState = rememberScrollState()
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(vertical = ManyakTheme.spacing.gutter),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+            ) {
+                FeedbackHeadline()
+                Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.section)) {
+                    FeedbackBodyField(state = state, onIntent = onIntent)
+                    FeedbackEmailField(state = state, onIntent = onIntent)
+                }
             }
+            ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
         }
         // IME 가 열리면 전송 버튼 자리를 콘텐츠에 돌려 입력 필드가 키보드 위로 스크롤되게 한다.
         if (!WindowInsets.isImeVisible) {
