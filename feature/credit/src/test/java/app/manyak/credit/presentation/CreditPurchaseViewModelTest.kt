@@ -9,7 +9,6 @@ import app.manyak.credit.FakeCreditPurchaseRepository
 import app.manyak.credit.FakePurchaseCrediting
 import app.manyak.credit.FakeStoreBilling
 import app.manyak.credit.domain.CreditRepository
-import app.manyak.credit.domain.purchaseAccountIdOf
 import app.manyak.credit.entity.PurchaseOutcome
 import app.manyak.credit.sampleProducts
 import app.manyak.testing.MainDispatcherRule
@@ -84,14 +83,14 @@ class CreditPurchaseViewModelTest {
             fixture.viewModel.onIntent(CreditChargeIntent.Purchase("credit_5000"))
             advanceUntilIdle()
 
-            assertEquals(listOf("credit_1000" to purchaseAccountIdOf("user-1")), fixture.billing.launched)
+            assertEquals(listOf("credit_1000" to "user-1"), fixture.crediting.launched)
             assertEquals("credit_1000", fixture.viewModel.uiState.value.purchasingProductId)
         }
 
     @Test
     fun `결제 화면을 띄우지 못하면 잠금을 풀고 실패를 알린다`() =
         runTest {
-            val fixture = fixture(billing = FakeStoreBilling(launchResult = false))
+            val fixture = fixture(crediting = FakePurchaseCrediting(launchResult = false))
             fixture.viewModel.onIntent(CreditChargeIntent.ScreenShown)
             advanceUntilIdle()
 
@@ -174,8 +173,8 @@ class CreditPurchaseViewModelTest {
     private fun fixture(
         repository: FakeCreditPurchaseRepository = FakeCreditPurchaseRepository(),
         billing: FakeStoreBilling = FakeStoreBilling(),
+        crediting: FakePurchaseCrediting = FakePurchaseCrediting(),
     ): Fixture {
-        val crediting = FakePurchaseCrediting()
         val viewModel =
             CreditChargeViewModel(
                 creditRepository = NoAttendanceCreditRepository,

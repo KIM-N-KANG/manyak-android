@@ -1,3 +1,6 @@
+// 추천 줄과 그 골격이 같은 배치와 본문 틀 함수를 나눠 써야 골격 높이가 실제 줄을 따라간다.
+@file:Suppress("TooManyFunctions")
+
 package app.manyak.chat.room.presentation.suggestion
 
 import androidx.compose.foundation.background
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,9 +36,11 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import app.manyak.chat.room.presentation.ChatSmallButton
 import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.text.storyAnnotatedString
 import app.manyak.designsystem.theme.ManyakTheme
@@ -152,18 +156,12 @@ private fun SuggestionRow(
     modifier: Modifier = Modifier,
 ) {
     val fillLabel = stringResource(ChatR.string.chat_room_suggestion_fill)
-    // 본문 폭은 채우기 버튼을 뺀 나머지가 아니라 **줄 전체 폭**의 비율이다. Row 안에서 fillMaxWidth 로
-    // 잡으면 앞서 측정한 버튼과 간격이 빠진 뒤 계산돼 좁아진다.
-    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        val suggestionWidth = maxWidth * SUGGESTION_WIDTH_FRACTION
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    SuggestionRowLayout(
+        modifier = modifier,
+        fillButton = { fillModifier ->
             Box(
                 modifier =
-                    Modifier
-                        .size(ManyakTheme.sizes.controlSmall)
+                    fillModifier
                         .clip(ManyakTheme.shapes.menuItem)
                         .clickable(role = Role.Button, onClickLabel = fillLabel, onClick = onFill),
                 contentAlignment = Alignment.Center,
@@ -175,7 +173,31 @@ private fun SuggestionRow(
                     tint = ManyakTheme.colors.textSubtle,
                 )
             }
-            SuggestionButton(text = text, onClick = onSend, modifier = Modifier.width(suggestionWidth))
+        },
+        suggestion = { width -> SuggestionButton(text = text, onClick = onSend, modifier = Modifier.width(width)) },
+    )
+}
+
+/**
+ * 추천 한 줄의 배치. 왼쪽 채우기 버튼 자리와 오른쪽 본문을 끝에 붙여 놓는다. 골격도 같은 배치를 쓴다.
+ *
+ * 본문 폭은 채우기 버튼을 뺀 나머지가 아니라 **줄 전체 폭**의 비율이다. Row 안에서 fillMaxWidth 로
+ * 잡으면 앞서 측정한 버튼과 간격이 빠진 뒤 계산돼 좁아진다.
+ */
+@Composable
+private fun SuggestionRowLayout(
+    fillButton: @Composable (Modifier) -> Unit,
+    suggestion: @Composable (width: Dp) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        val suggestionWidth = maxWidth * SUGGESTION_WIDTH_FRACTION
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            fillButton(Modifier.size(ManyakTheme.sizes.controlSmall))
+            suggestion(suggestionWidth)
         }
     }
 }
@@ -189,24 +211,38 @@ private fun SuggestionButton(
 ) {
     val emphasisColor = ManyakTheme.colors.textNarration
     val annotated = remember(text, emphasisColor) { storyAnnotatedString(text, emphasisColor) }
-    Box(
+    SuggestionButtonFrame(
         modifier =
             modifier
-                .heightIn(min = ManyakTheme.sizes.input)
                 .clip(ManyakTheme.shapes.control)
                 .background(ManyakTheme.colors.backgroundNeutral)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(
-                    horizontal = ManyakTheme.spacing.controlHorizontal,
-                    vertical = ManyakTheme.spacing.controlVertical,
-                ),
-        contentAlignment = Alignment.CenterStart,
+                .clickable(role = Role.Button, onClick = onClick),
     ) {
         Text(
             text = annotated,
             style = ManyakTheme.typography.bodyReadingSmall,
             color = ManyakTheme.colors.text,
         )
+    }
+}
+
+/** 추천 본문 상자의 최소 높이와 안쪽 여백. 골격도 이 틀에 빈 글을 넣어 높이를 잰다. */
+@Composable
+private fun SuggestionButtonFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier =
+            modifier
+                .heightIn(min = ManyakTheme.sizes.input)
+                .padding(
+                    horizontal = ManyakTheme.spacing.controlHorizontal,
+                    vertical = ManyakTheme.spacing.controlVertical,
+                ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        content()
     }
 }
 
@@ -269,19 +305,27 @@ private fun SuggestionHint(modifier: Modifier = Modifier) {
     }
 }
 
-/** 만드는 중. 선택지와 같은 폭·높이로 둬 결과가 도착해도 자리가 움직이지 않는다. */
+/**
+ * 만드는 중. 한 줄짜리 선택지와 같은 배치, 폭과 높이로 둬 결과가 도착해도 자리가 움직이지 않는다.
+ * 높이는 빈 글을 넣은 본문 틀이 정해, 읽기용 글줄 높이와 글자 크기 설정을 그대로 따른다.
+ */
 @Composable
-private fun ColumnScope.ChoicesSkeleton(animated: Boolean) {
+private fun ChoicesSkeleton(animated: Boolean) {
     val alpha = rememberSkeletonPulseAlpha()
     repeat(SKELETON_COUNT) { index ->
-        SkeletonPlaceholder(
-            modifier =
-                Modifier
-                    .revealed(index, animated)
-                    .fillMaxWidth(SUGGESTION_WIDTH_FRACTION)
-                    .height(ManyakTheme.sizes.input),
-            alpha = alpha,
-            shape = ManyakTheme.shapes.control,
+        SuggestionRowLayout(
+            modifier = Modifier.revealed(index, animated),
+            fillButton = { fillModifier ->
+                // 채우기 버튼은 바탕 없는 아이콘이라 아이콘 크기의 동그라미만 그린다.
+                Box(modifier = fillModifier, contentAlignment = Alignment.Center) {
+                    SkeletonPlaceholder(modifier = Modifier.size(ManyakTheme.sizes.iconSmall), alpha = alpha)
+                }
+            },
+            suggestion = { width ->
+                SkeletonSizedBy(alpha = alpha, modifier = Modifier.width(width), shape = ManyakTheme.shapes.control) {
+                    SuggestionButtonFrame { Text(text = "", style = ManyakTheme.typography.bodyReadingSmall) }
+                }
+            },
         )
     }
 }

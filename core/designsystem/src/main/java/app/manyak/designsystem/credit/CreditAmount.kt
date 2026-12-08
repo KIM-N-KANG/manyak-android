@@ -1,6 +1,13 @@
 package app.manyak.designsystem.credit
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 
 /**
@@ -9,3 +16,30 @@ import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
  */
 @Composable
 fun creditAmountAlpha(pending: Boolean): Float = if (pending) rememberSkeletonPulseAlpha() else 1f
+
+/**
+ * 이프 수치 하나가 문장 가운데 들어간 문구. 값을 아직 모르면 [amount] 자리만 맥동하고 나머지 글은 그대로 둔다.
+ * 문장 전체를 옅게 하면 이미 정해진 안내까지 조회 중처럼 읽힌다.
+ *
+ * 수치 자리를 찾으려고 [templateRes] 의 원문을 그대로 읽으므로, 문구에는 `%1$s` 하나만 두고 다른 서식 지정자를 두지 않는다.
+ * [color] 는 문구를 그리는 글자색이다. 맥동은 그 색의 투명도로 얹는다.
+ */
+@Composable
+fun creditAmountSentence(
+    @StringRes templateRes: Int,
+    amount: String,
+    pending: Boolean,
+    color: Color,
+): AnnotatedString {
+    val template = stringResource(templateRes)
+    val amountAlpha = creditAmountAlpha(pending)
+    val amountStart = template.indexOf(AMOUNT_ARGUMENT)
+    if (amountStart < 0) return AnnotatedString(template)
+    return buildAnnotatedString {
+        append(template.substring(0, amountStart))
+        withStyle(SpanStyle(color = color.copy(alpha = color.alpha * amountAlpha))) { append(amount) }
+        append(template.substring(amountStart + AMOUNT_ARGUMENT.length))
+    }
+}
+
+private const val AMOUNT_ARGUMENT = "%1\$s"

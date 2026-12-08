@@ -1,13 +1,13 @@
 package app.manyak.chat.list.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,22 +15,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.manyak.designsystem.component.ManyakMoreButtonPlaceholder
 import app.manyak.designsystem.component.STORY_THUMBNAIL_ASPECT_RATIO
 import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.chat.R as ChatR
 
 /**
- * 조회 중 자리를 잡아 두는 골격. 카드와 **같은 행 구조**(3:4 표지 + 제목 줄 + 미리보기 줄 + 메타 줄)라
+ * 조회 중 자리를 잡아 두는 골격. 카드와 **같은 행 구조**(3:4 표지와 제목 줄, 미리보기 줄, 메타 줄)라
  * 목록이 도착할 때 요소가 튀지 않는다.
  *
- * 표시 여부는 호출부가 지연 판정으로 정한다 — 금방 끝나는 조회에서는 아예 그리지 않는다.
+ * 표시 여부는 호출부가 지연 판정으로 정한다. 금방 끝나는 조회에서는 아예 그리지 않는다.
  */
 @Composable
 internal fun ChatListSkeleton(
@@ -57,13 +59,6 @@ private fun RowPlaceholder(
     alpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    // 글줄 높이를 dp 로 박아 두면 시스템 글자 크기를 키웠을 때 골격만 제자리에 남는다.
-    val density = LocalDensity.current
-    val typography = ManyakTheme.typography
-    val titleHeight = with(density) { typography.bodyLargeStrong.fontSize.toDp() }
-    val previewHeight = with(density) { typography.bodyMedium.fontSize.toDp() }
-    val metaHeight = with(density) { typography.bodyMedium.fontSize.toDp() }
-
     Row(
         modifier =
             modifier
@@ -89,23 +84,44 @@ private fun RowPlaceholder(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline)) {
-                SkeletonPlaceholder(
-                    modifier = Modifier.fillMaxWidth(TITLE_WIDTH_FRACTION).height(titleHeight),
+                TitleRowPlaceholder(alpha = alpha)
+                SkeletonTextLine(
                     alpha = alpha,
-                )
-                SkeletonPlaceholder(
-                    modifier = Modifier.fillMaxWidth().height(previewHeight),
-                    alpha = alpha,
+                    style = ManyakTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = ManyakTheme.spacing.compact),
                 horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact, Alignment.End),
             ) {
-                SkeletonPlaceholder(modifier = Modifier.width(MetaNarrowWidth).height(metaHeight), alpha = alpha)
-                SkeletonPlaceholder(modifier = Modifier.width(MetaWideWidth).height(metaHeight), alpha = alpha)
+                val metaStyle = ManyakTheme.typography.bodyMedium
+                SkeletonTextLine(alpha = alpha, style = metaStyle, modifier = Modifier.width(MetaNarrowWidth))
+                SkeletonTextLine(alpha = alpha, style = metaStyle, modifier = Modifier.width(MetaWideWidth))
             }
         }
+    }
+}
+
+/**
+ * 제목 줄. 카드는 제목 첫 줄 글자 가운데에 더보기 버튼을 맞춰, 버튼이 글줄보다 위아래로 삐져나온 만큼 줄이 높다.
+ * 같은 정렬로 버튼 자리를 비워 두어야 아래 미리보기 막대가 실제 줄 위치에 온다.
+ */
+@Composable
+private fun TitleRowPlaceholder(alpha: Float) {
+    val titleStyle = ManyakTheme.typography.bodyLargeStrong
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
+    ) {
+        Box(modifier = Modifier.weight(1f).alignBy(FirstBaseline)) {
+            SkeletonTextLine(
+                alpha = alpha,
+                style = titleStyle,
+                modifier = Modifier.fillMaxWidth(TITLE_WIDTH_FRACTION),
+            )
+        }
+        ManyakMoreButtonPlaceholder(titleStyle)
     }
 }
 

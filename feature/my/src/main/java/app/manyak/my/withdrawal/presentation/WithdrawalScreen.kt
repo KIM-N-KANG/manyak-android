@@ -2,6 +2,7 @@ package app.manyak.my.withdrawal.presentation
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.designsystem.component.ManyakCheckbox
 import app.manyak.designsystem.component.ManyakDetailHeader
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.MyPrimaryButton
 import app.manyak.my.R as MyR
@@ -85,25 +88,29 @@ private fun WithdrawalContent(
                 .fillMaxSize()
                 .padding(horizontal = ManyakTheme.spacing.gutter),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = ManyakTheme.spacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
-        ) {
-            WithdrawalHeadline()
-            Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.section)) {
-                WithdrawalConfirmations.forEachIndexed { index, confirmation ->
-                    ConfirmationRow(
-                        confirmation = confirmation,
-                        isChecked = index in state.checkedIndices,
-                        enabled = !state.isWithdrawing,
-                        onToggle = { onIntent(WithdrawalIntent.ToggleConfirmation(index)) },
-                    )
+        val scrollState = rememberScrollState()
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(vertical = ManyakTheme.spacing.gutter),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+            ) {
+                WithdrawalHeadline()
+                Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.section)) {
+                    WithdrawalConfirmations.forEachIndexed { index, confirmation ->
+                        ConfirmationRow(
+                            confirmation = confirmation,
+                            isChecked = index in state.checkedIndices,
+                            enabled = !state.isWithdrawing,
+                            onToggle = { onIntent(WithdrawalIntent.ToggleConfirmation(index)) },
+                        )
+                    }
                 }
             }
+            ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
         }
         MyPrimaryButton(
             modifier =

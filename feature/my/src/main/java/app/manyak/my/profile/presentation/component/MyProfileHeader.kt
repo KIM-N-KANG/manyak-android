@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import app.manyak.common.entity.auth.AuthProvider
 import app.manyak.common.entity.user.UserProfile
 import app.manyak.designsystem.component.SkeletonPlaceholder
+import app.manyak.designsystem.component.SkeletonTextLine
+import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.chipLogoTint
@@ -71,26 +74,40 @@ internal fun ProfileHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter),
     ) {
-        ProfileAvatar(profile = profile)
+        val showsSkeleton = isLoading && profile == null
+        // 골격이 차지하는 자리는 처음부터 두고, 금방 끝나는 조회에서 스쳐 지나가지 않게 지연 구간에는 투명하게 둔다.
+        val skeletonVisible = rememberDelayedProgressVisibility(showsSkeleton)
+        val skeletonAlpha =
+            when {
+                !showsSkeleton -> null
+                skeletonVisible -> rememberSkeletonPulseAlpha()
+                else -> 0f
+            }
+        if (skeletonAlpha != null) {
+            SkeletonPlaceholder(alpha = skeletonAlpha, modifier = Modifier.size(ProfileAvatarSize))
+        } else {
+            ProfileAvatar(profile = profile)
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
         ) {
-            NicknameRow(nickname = profile?.nickname.orEmpty(), showsChevron = profile != null)
-            if (isLoading && profile == null) {
-                val alpha = rememberSkeletonPulseAlpha()
+            if (skeletonAlpha != null) {
+                SkeletonTextLine(
+                    alpha = skeletonAlpha,
+                    style = ManyakTheme.typography.titleMediumStrong,
+                    modifier = Modifier.width(NicknameSkeletonWidth),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline)) {
-                    repeat(2) {
+                    repeat(LINK_CHIP_SKELETON_COUNT) {
                         SkeletonPlaceholder(
-                            alpha = alpha,
-                            modifier =
-                                Modifier.size(
-                                    width = ManyakTheme.sizes.control * 2,
-                                    height = ManyakTheme.sizes.tabIcon,
-                                ),
+                            alpha = skeletonAlpha,
+                            modifier = Modifier.size(width = LinkChipSkeletonWidth, height = ProviderChipHeight),
                         )
                     }
                 }
+            } else {
+                NicknameRow(nickname = profile?.nickname.orEmpty(), showsChevron = profile != null)
             }
             // 연동 목록이 비어 있으면 아직 실데이터가 아니다. 연동 버튼 둘만 뜨는 오해를 만들지 않는다.
             profile?.linkedProviders?.takeIf { it.isNotEmpty() }?.let { linked ->
@@ -269,6 +286,11 @@ private fun Modifier.dashedPillBorder(
 
 /** 웹 마이 화면의 아바타(56px)와 같은 크기다. */
 private val ProfileAvatarSize = 56.dp
+
+private val NicknameSkeletonWidth = 120.dp
+
+private const val LINK_CHIP_SKELETON_COUNT = 2
+private val LinkChipSkeletonWidth = 96.dp
 
 /** 연동 칩의 높이·로고 크기는 웹 배지(24px 높이, 12px 로고)와 맞춘다. */
 private val ProviderChipHeight = 24.dp

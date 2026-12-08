@@ -107,6 +107,11 @@ private class RecordingCrediting : PurchaseCrediting {
 
     override val outcomes: Flow<PurchaseOutcome> = emptyFlow()
 
+    override suspend fun launchPurchase(
+        productId: String,
+        memberId: String,
+    ): Boolean = error("not used")
+
     override suspend fun serve(
         memberId: String,
         resendTriggers: Flow<Unit>,

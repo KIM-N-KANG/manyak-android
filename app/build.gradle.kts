@@ -78,8 +78,8 @@ android {
         applicationId = "app.manyak"
         minSdk = 24
         targetSdk = 37
-        versionCode = 29
-        versionName = "1.11.0"
+        versionCode = 30
+        versionName = "1.12.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -181,6 +181,7 @@ dependencies {
     implementation(projects.feature.story)
     implementation(projects.feature.notification)
     implementation(projects.feature.notice)
+    implementation(projects.feature.update)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

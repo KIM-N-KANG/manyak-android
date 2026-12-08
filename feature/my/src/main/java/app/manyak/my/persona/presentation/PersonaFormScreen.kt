@@ -43,6 +43,7 @@ import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakSelectField
 import app.manyak.designsystem.component.ManyakSelectOption
 import app.manyak.designsystem.component.ManyakTextField
+import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.persona.entity.PersonaGender
 import app.manyak.my.presentation.component.MyFieldLabel
@@ -156,19 +157,23 @@ private fun PersonaFormContent(
                 .fillMaxSize()
                 .padding(horizontal = ManyakTheme.spacing.gutter),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = ManyakTheme.spacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
-        ) {
-            PersonaFormHeadline(isEdit = state.isEdit)
-            Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.section)) {
-                PersonaBasicInfo(state = state, onIntent = onIntent)
-                PersonaFeature(state = state, onIntent = onIntent)
+        val scrollState = rememberScrollState()
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(vertical = ManyakTheme.spacing.gutter),
+                verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.block),
+            ) {
+                PersonaFormHeadline(isEdit = state.isEdit)
+                Column(verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.section)) {
+                    PersonaBasicInfo(state = state, onIntent = onIntent)
+                    PersonaFeature(state = state, onIntent = onIntent)
+                }
             }
+            ScrollEdgeFade(state = scrollState, modifier = Modifier.align(Alignment.BottomCenter))
         }
         // IME 가 열리면 버튼 자리를 콘텐츠에 돌려 입력 칸이 키보드 위로 스크롤되게 한다.
         if (!WindowInsets.isImeVisible) {

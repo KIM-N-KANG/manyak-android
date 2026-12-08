@@ -16,13 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import app.manyak.common.presentation.credit.LocalCreditPolicy
 import app.manyak.common.presentation.credit.creditAmountText
-import app.manyak.designsystem.credit.creditAmountAlpha
+import app.manyak.designsystem.credit.creditAmountSentence
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.labelRes
 import app.manyak.designsystem.R as DesignsystemR
@@ -31,9 +31,9 @@ import app.manyak.my.R as MyR
 /**
  * 마이의 메뉴 줄. [onClick] 이 없으면 값만 보여 주는 행이다 — 버전처럼 열 곳이 없는 항목이 여기 해당한다.
  *
- * [subLabel] 은 라벨 아래에 강조색으로 붙어 라벨과 한 문장으로 이어 읽힌다. 아직 확정되지 않은 값을
- * 담고 있으면 [subLabelPending] 으로 알려 맥박을 준다. [labelBadge] 는 라벨 오른쪽에 붙는 주의색 배지다 —
- * 공지사항의 "새 공지" 처럼 들어가 보라는 신호에 쓴다.
+ * [subLabel] 은 라벨 아래에 강조색으로 붙어 라벨과 한 문장으로 이어 읽힌다. 아직 확정되지 않은 값의 맥동은
+ * 호출부가 그 값 자리에만 얹는다. [labelBadge] 는 라벨 오른쪽에 붙는 주의색 배지다. 공지사항의 "새 공지" 처럼
+ * 들어가 보라는 신호에 쓴다.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -44,8 +44,7 @@ internal fun MyMenuItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentColor: Color = ManyakTheme.colors.text,
-    subLabel: String? = null,
-    subLabelPending: Boolean = false,
+    subLabel: AnnotatedString? = null,
     labelBadge: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -84,7 +83,6 @@ internal fun MyMenuItem(
             }
             subLabel?.let {
                 Text(
-                    modifier = Modifier.alpha(creditAmountAlpha(subLabelPending)),
                     text = it,
                     style = ManyakTheme.typography.labelSmall,
                     color = ManyakTheme.colors.textBrand,
@@ -140,8 +138,13 @@ fun InviteMenuItem(
         labelRes = MyR.string.my_invite,
         onClick = onClick,
         modifier = modifier,
-        subLabel = stringResource(MyR.string.my_invite_reward, creditAmountText(inviteReward)),
-        subLabelPending = inviteReward == null,
+        subLabel =
+            creditAmountSentence(
+                templateRes = MyR.string.my_invite_reward,
+                amount = creditAmountText(inviteReward),
+                pending = inviteReward == null,
+                color = ManyakTheme.colors.textBrand,
+            ),
         trailing = { MenuTrailingIcon(iconRes = DesignsystemR.drawable.ic_chevron_right) },
     )
 }

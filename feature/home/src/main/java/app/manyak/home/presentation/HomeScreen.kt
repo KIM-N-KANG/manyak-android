@@ -115,26 +115,27 @@ private fun HomeContent(
         return
     }
 
-    // 첫 로딩, 오류, 빈 상태에서도 사업자 정보는 보여야 하므로 상태 안내 아래 화면 끝에 푸터를 둔다.
+    // 조회 중에는 푸터를 그리지 않는다. 화면 끝에 붙여 두면 섹션이 오는 순간 목록 맨 아래로 사라져 튄다.
+    if (state.isLoading && !state.loadFailed) {
+        if (showProgress) HomeSectionsSkeleton(contentPadding = contentPadding, modifier = modifier)
+        return
+    }
+
+    // 오류와 빈 상태에서도 사업자 정보는 보여야 하므로 상태 안내 아래 화면 끝에 푸터를 둔다.
     Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            when {
-                state.loadFailed ->
-                    LoadFailedContent(
-                        message = stringResource(CommonR.string.story_load_failed),
-                        onRetry = { onIntent(HomeIntent.Retry) },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = ManyakTheme.spacing.gutter),
-                    )
-
-                state.isLoading ->
-                    if (showProgress) HomeSectionsSkeleton(contentPadding = PaddingValues())
-
-                else ->
-                    Text(
-                        text = stringResource(HomeR.string.home_stories_empty),
-                        style = ManyakTheme.typography.bodyMedium,
-                        color = ManyakTheme.colors.textSubtle,
-                    )
+            if (state.loadFailed) {
+                LoadFailedContent(
+                    message = stringResource(CommonR.string.story_load_failed),
+                    onRetry = { onIntent(HomeIntent.Retry) },
+                    modifier = Modifier.fillMaxSize().padding(horizontal = ManyakTheme.spacing.gutter),
+                )
+            } else {
+                Text(
+                    text = stringResource(HomeR.string.home_stories_empty),
+                    style = ManyakTheme.typography.bodyMedium,
+                    color = ManyakTheme.colors.textSubtle,
+                )
             }
         }
         BusinessInfoFooter(onOpenTerms = onOpenTerms, onOpenPrivacyPolicy = onOpenPrivacyPolicy)

@@ -127,6 +127,25 @@ class AnalyticsEventContractTest {
         )
     }
 
+    @Test
+    fun `purchase events carry only the product and the outcome values`() {
+        assertEvent(
+            AnalyticsEvent.CreditPurchaseRequested("if_2000"),
+            "client_creditCharge_purchase_requested",
+            mapOf("product_id" to "if_2000"),
+        )
+        assertEvent(
+            AnalyticsEvent.CreditPurchaseSucceeded("if_2000", CreditPurchaseSource.RESEND),
+            "client_creditCharge_purchase_requested_succeeded",
+            mapOf("product_id" to "if_2000", "source" to "resend"),
+        )
+        assertEvent(
+            AnalyticsEvent.CreditPurchaseFailed("if_2000", CreditPurchaseFailure.STORE_ERROR),
+            "client_creditCharge_purchase_requested_failed",
+            mapOf("product_id" to "if_2000", "reason" to "store_error"),
+        )
+    }
+
     private fun assertEvent(
         event: AnalyticsEvent,
         name: String,

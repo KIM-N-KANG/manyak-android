@@ -7,6 +7,7 @@ import app.manyak.create.data.datastore.LegacyPendingCreationFile
 import app.manyak.notification.data.PushNotificationTray
 import app.manyak.notification.domain.PushTokenRegistrar
 import app.manyak.session.AnalyticsSessionBinder
+import app.manyak.session.AppUpdatePolicyRefresher
 import app.manyak.session.CurrentActivityProvider
 import app.manyak.session.MemberDataLoader
 import app.manyak.session.PurchaseResender
@@ -46,9 +47,14 @@ class ManyakApplication : Application() {
     @Inject
     lateinit var pushNotificationTray: PushNotificationTray
 
+    @Inject
+    lateinit var appUpdatePolicyRefresher: AppUpdatePolicyRefresher
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(activityProvider)
+        // 앱이 앞에 올 때마다 버전 정책을 묻는다. 첫 화면이 뜨기 전에 관찰을 붙여야 앱 시작을 놓치지 않는다.
+        appUpdatePolicyRefresher.start()
         // 외부 로그인 중 프로세스가 죽으면 리다이렉트 Activity 가 먼저 뜬다. 그전에 SDK 를 준비한다.
         kakaoSdkInitializer.initialize()
         // 저장된 세션을 읽기 전까지 공개 상태는 미확정이며, 그동안 루트는 어느 그래프도 그리지 않는다.

@@ -1,5 +1,6 @@
 package app.manyak.network.data.di
 
+import app.manyak.network.data.interceptor.AppUpdateRequiredInterceptor
 import app.manyak.network.data.interceptor.AppVersionInterceptor
 import app.manyak.network.data.interceptor.AuthInterceptor
 import app.manyak.network.data.interceptor.DeviceIdInterceptor
@@ -49,6 +50,7 @@ object HttpModule {
     fun providePlainClient(
         deviceIdInterceptor: DeviceIdInterceptor,
         appVersionInterceptor: AppVersionInterceptor,
+        appUpdateRequiredInterceptor: AppUpdateRequiredInterceptor,
         sessionIdInterceptor: SessionIdInterceptor,
         loggingInterceptor: HttpLoggingInterceptor,
     ): OkHttpClient =
@@ -56,6 +58,7 @@ object HttpModule {
             .Builder()
             .addInterceptor(deviceIdInterceptor)
             .addInterceptor(appVersionInterceptor)
+            .addInterceptor(appUpdateRequiredInterceptor)
             .addInterceptor(sessionIdInterceptor)
             .addInterceptor(loggingInterceptor)
             .build()
@@ -66,6 +69,7 @@ object HttpModule {
     fun provideAuthenticatedClient(
         deviceIdInterceptor: DeviceIdInterceptor,
         appVersionInterceptor: AppVersionInterceptor,
+        appUpdateRequiredInterceptor: AppUpdateRequiredInterceptor,
         sessionIdInterceptor: SessionIdInterceptor,
         authInterceptor: AuthInterceptor,
         loggingInterceptor: HttpLoggingInterceptor,
@@ -74,6 +78,7 @@ object HttpModule {
             .Builder()
             .addInterceptor(deviceIdInterceptor)
             .addInterceptor(appVersionInterceptor)
+            .addInterceptor(appUpdateRequiredInterceptor)
             .addInterceptor(sessionIdInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(loggingInterceptor)
