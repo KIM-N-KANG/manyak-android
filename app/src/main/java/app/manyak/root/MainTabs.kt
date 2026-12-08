@@ -219,7 +219,7 @@ private fun MainTabsContent(
     val screenTransition = rememberTabCrossfade()
 
     val homeEntries =
-        rememberTabEntries(backStacks.getValue(MainTab.HOME)) {
+        rememberTabEntries(MainTab.HOME, backStacks) {
             entry<HomeRoute> {
                 HomeScreen(
                     contentPadding = padding.value,
@@ -230,13 +230,13 @@ private fun MainTabsContent(
             }
         }
     val chatEntries =
-        rememberTabEntries(backStacks.getValue(MainTab.CHAT)) {
+        rememberTabEntries(MainTab.CHAT, backStacks) {
             entry<ChatListRoute> {
                 ChatListScreen(contentPadding = padding.value, onOpenChat = onOpenChat)
             }
         }
     val studioEntries =
-        rememberTabEntries(backStacks.getValue(MainTab.STUDIO)) {
+        rememberTabEntries(MainTab.STUDIO, backStacks) {
             entry<StudioRoute> {
                 StudioScreen(
                     refreshRequest = studioRefresh.value,
@@ -251,7 +251,7 @@ private fun MainTabsContent(
             }
         }
     val exploreEntries =
-        rememberTabEntries(backStacks.getValue(MainTab.EXPLORE)) {
+        rememberTabEntries(MainTab.EXPLORE, backStacks) {
             entry<ExploreRoute> {
                 ExploreScreen(
                     contentPadding = padding.value,
@@ -261,7 +261,7 @@ private fun MainTabsContent(
             }
         }
     val myEntries =
-        rememberTabEntries(backStacks.getValue(MainTab.MY)) {
+        rememberTabEntries(MainTab.MY, backStacks) {
             entry<MyRoute> {
                 MyScreen(
                     contentPadding = padding.value,
@@ -306,12 +306,13 @@ private fun MainTabsContent(
 /** 탭마다 백스택과 등록할 목적지만 다르고 데코레이터는 같으므로, 그 배선은 여기 한 곳에만 둔다. */
 @Composable
 private fun rememberTabEntries(
-    backStack: NavBackStack<NavKey>,
+    tab: MainTab,
+    backStacks: Map<MainTab, NavBackStack<NavKey>>,
     builder: EntryProviderScope<NavKey>.() -> Unit,
 ): List<NavEntry<NavKey>> =
     rememberDecoratedNavEntries(
-        backStack = backStack,
-        entryDecorators = rememberManyakEntryDecorators(),
+        backStack = backStacks.getValue(tab),
+        entryDecorators = rememberManyakTabEntryDecorators(tabKey = "app.manyak.root.MainTab.${tab.name}"),
         entryProvider = entryProvider(builder = builder),
     )
 

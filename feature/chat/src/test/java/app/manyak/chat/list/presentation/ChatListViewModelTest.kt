@@ -105,6 +105,27 @@ class ChatListViewModelTest {
         }
 
     @Test
+    fun `빈 목록을 받은 뒤의 복귀 갱신도 골격을 다시 깔지 않는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            repository.queuedMyChatsResults += DomainResult.Success(emptyList())
+            val viewModel = ChatListViewModel(repository, FakeReportRepository(), NoOpAnalytics)
+            viewModel.onIntent(ChatListIntent.ScreenShown)
+            advanceUntilIdle()
+
+            // 탭에 다시 들어온 조회를 응답 전에 멈춰 세워, 그 사이에도 빈 안내가 남는지 본다.
+            repository.myChatsGate = CompletableDeferred()
+            viewModel.onIntent(ChatListIntent.ScreenShown)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(2, repository.myChatsCallCount)
+            assertFalse(state.isLoading)
+            assertFalse(state.loadFailed)
+            assertTrue(state.chats.isEmpty())
+        }
+
+    @Test
     fun `복귀 갱신이 실패해도 보고 있던 목록을 지우지 않는다`() =
         runTest(dispatcher) {
             val repository = FakeChatRepository()
