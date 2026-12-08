@@ -82,6 +82,7 @@ import app.manyak.designsystem.component.rememberSystemBarIconRequests
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.legal.consent.presentation.LegalConsentPhase
 import app.manyak.legal.consent.presentation.LegalConsentSheet
+import app.manyak.legal.consent.presentation.LegalConsentUiState
 import app.manyak.legal.consent.presentation.LegalConsentViewModel
 import app.manyak.legal.presentation.LegalDocumentScreen
 import app.manyak.login.presentation.LoginScreen
@@ -94,6 +95,7 @@ import app.manyak.my.profile.presentation.ProfileEditScreen
 import app.manyak.my.profile.presentation.component.InviteMenuItem
 import app.manyak.my.withdrawal.presentation.WithdrawalScreen
 import app.manyak.notification.settings.presentation.NotificationSettingsScreen
+import app.manyak.update.presentation.AppUpdateGate
 import app.manyak.R as AppR
 import app.manyak.designsystem.R as DesignsystemR
 
@@ -135,42 +137,68 @@ fun ManyakApp(
     ) {
         ManyakTheme(darkTheme = darkTheme) {
             Surface(modifier = modifier.fillMaxSize().clearFocusOnTap(), color = ManyakTheme.colors.surface) {
-                when (val state = sessionState) {
-                    SessionState.Undetermined ->
-                        if (entryState.isStartup) {
-                            StartupScreen(showProgress = showSessionProgress)
-                        } else if (showSessionProgress) {
-                            SessionProgress()
-                        }
-                    is SessionState.SignedOut -> SignupConsentGate(consentState.isSignup, consentViewModel)
-                    SessionState.Member -> {
-                        MemberConsentGate(
-                            state = consentState,
-                            isStartup = entryState.isStartup,
-                            consentConfirmed = consentConfirmed,
-                            onIntent = consentViewModel::onIntent,
-                            loginContent = { AuthNavDisplay() },
-                            consentContent = {
-                                LegalConsentSheet(
-                                    enabled = !entryState.isStartup || consentState.phase == LegalConsentPhase.REQUIRED,
-                                    viewModel = consentViewModel,
-                                )
-                            },
-                        ) {
-                            // 온보딩 여부가 백스택의 루트를 정한다. 읽기 전에는 그래프를 열지 않는다.
-                            // 그래프는 홈 탭이 보이는지 알려 초대 코드 안내를 홈에서만 띄우게 한다.
-                            var homeVisible by remember { mutableStateOf(false) }
-                            storyOnboardingPending?.let { pending ->
-                                MainNavDisplay(pending, viewModel) { homeVisible = it }
-                            }
-                            MemberOverlays(viewModel, consentViewModel, homeVisible)
-                        }
-                    }
-                    // 이전 사용자의 데이터가 남아 있다. 정리가 끝날 때까지 어느 그래프도 열지 않는다.
-                    is SessionState.CleanupFailed -> CleanupFailed(state, onRetry = viewModel::onRetryCleanup)
+                // 필수 업데이트는 세션 상태와 무관하게 어느 그래프보다 먼저 막는다.
+                AppUpdateGate {
+                    SessionContent(
+                        entryState = entryState,
+                        showSessionProgress = showSessionProgress,
+                        consentState = consentState,
+                        consentConfirmed = consentConfirmed,
+                        storyOnboardingPending = storyOnboardingPending,
+                        viewModel = viewModel,
+                        consentViewModel = consentViewModel,
+                    )
                 }
             }
         }
+    }
+}
+
+/** 세션과 필수 동의가 정하는 그래프. */
+@Suppress("LongParameterList")
+@Composable
+private fun SessionContent(
+    entryState: AppEntryState,
+    showSessionProgress: Boolean,
+    consentState: LegalConsentUiState,
+    consentConfirmed: Boolean,
+    storyOnboardingPending: Boolean?,
+    viewModel: RootViewModel,
+    consentViewModel: LegalConsentViewModel,
+) {
+    when (val state = entryState.session) {
+        SessionState.Undetermined ->
+            if (entryState.isStartup) {
+                StartupScreen(showProgress = showSessionProgress)
+            } else if (showSessionProgress) {
+                SessionProgress()
+            }
+        is SessionState.SignedOut -> SignupConsentGate(consentState.isSignup, consentViewModel)
+        SessionState.Member -> {
+            MemberConsentGate(
+                state = consentState,
+                isStartup = entryState.isStartup,
+                consentConfirmed = consentConfirmed,
+                onIntent = consentViewModel::onIntent,
+                loginContent = { AuthNavDisplay() },
+                consentContent = {
+                    LegalConsentSheet(
+                        enabled = !entryState.isStartup || consentState.phase == LegalConsentPhase.REQUIRED,
+                        viewModel = consentViewModel,
+                    )
+                },
+            ) {
+                // 온보딩 여부가 백스택의 루트를 정한다. 읽기 전에는 그래프를 열지 않는다.
+                // 그래프는 홈 탭이 보이는지 알려 초대 코드 안내를 홈에서만 띄우게 한다.
+                var homeVisible by remember { mutableStateOf(false) }
+                storyOnboardingPending?.let { pending ->
+                    MainNavDisplay(pending, viewModel) { homeVisible = it }
+                }
+                MemberOverlays(viewModel, consentViewModel, homeVisible)
+            }
+        }
+        // 이전 사용자의 데이터가 남아 있다. 정리가 끝날 때까지 어느 그래프도 열지 않는다.
+        is SessionState.CleanupFailed -> CleanupFailed(state, onRetry = viewModel::onRetryCleanup)
     }
 }
 

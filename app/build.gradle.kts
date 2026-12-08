@@ -181,6 +181,7 @@ dependencies {
     implementation(projects.feature.story)
     implementation(projects.feature.notification)
     implementation(projects.feature.notice)
+    implementation(projects.feature.update)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
