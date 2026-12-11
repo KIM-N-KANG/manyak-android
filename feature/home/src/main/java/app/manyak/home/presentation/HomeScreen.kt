@@ -156,6 +156,14 @@ private fun HomeSections(
 ) {
     val analytics = LocalAnalytics.current
     val impressions = rememberImpressionTracker()
+    // 목록 항목 안에 두면 화면 밖으로 나간 줄의 위치가 이 화면을 떠날 때 버려지므로 목록 밖에 둔다. 새로고침은 key 로
+    // 저장 자리까지 새로 잡는다. rememberSaveable 의 inputs 로는 이 화면을 떠난 사이에 끝난 새로고침이 반영되지 않는다.
+    val rowStates =
+        key(refreshCount) {
+            sections.mapIndexed { index, section ->
+                key(section.listKey(index)) { rememberLazyListState() }
+            }
+        }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -166,9 +174,7 @@ private fun HomeSections(
             val sectionKey = section.listKey(index)
             HomeSectionRow(
                 name = section.name,
-                // key 로 저장 자리까지 새로 잡는다. rememberSaveable 의 inputs 로는 새로고침 때 화면 밖에 있던 섹션이
-                // 다시 보일 때 예전 위치로 되살아난다.
-                listState = key(refreshCount) { rememberLazyListState() },
+                listState = rowStates[index],
                 modifier = if (index > 0) Modifier.padding(top = ManyakTheme.spacing.block) else Modifier,
             ) { cardWidth ->
                 itemsIndexed(section.stories, key = { _, story -> story.id }) { position, story ->
