@@ -314,6 +314,25 @@ class ChatRoomEditForkTest {
             assertNull(viewModel.uiState.value.turnConfirm)
         }
 
+    @Test
+    fun `포크 확인 창이 뜬 사이 생성이 시작되면 포크하지 않는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = loaded(repository, twoTurns())
+            viewModel.onIntent(ChatRoomIntent.InputModeChanged(ChatInputMode.PLAIN))
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("계속 걷는다."))
+            viewModel.onIntent(ChatRoomIntent.ForkRequested(turnId = 1))
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isStreaming)
+
+            viewModel.onIntent(ChatRoomIntent.TurnConfirmAccepted)
+            advanceUntilIdle()
+
+            assertTrue(repository.forkedTurnIds.isEmpty())
+            assertFalse(viewModel.uiState.value.isForking)
+        }
+
     private fun viewModel(repository: FakeChatRepository) =
         ChatRoomViewModel(
             chatId = "chat-1",

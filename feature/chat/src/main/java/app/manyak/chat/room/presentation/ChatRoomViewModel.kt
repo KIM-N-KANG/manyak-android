@@ -948,6 +948,8 @@ class ChatRoomViewModel
 
         /** 성공하면 화면이 지금 방을 새 방으로 바꿔 열므로 새 채팅처럼 잠금을 풀지 않는다. */
         private suspend fun fork(turnId: Long) {
+            // 확인 창이 그려지기 전에 전송이 끼어들 수 있다. 그 응답은 방이 바뀌며 사라진다.
+            if (isStreaming) return
             isForking = true
             dispatchEvent(ChatRoomEvent.ForkChanged(inProgress = true))
             viewModelScope.launch {
@@ -1907,7 +1909,7 @@ private fun List<ChatRoomTurn>.activeTurnNumber(replacingTurnId: Long?): Int {
     return if (index == -1) size + 1 else index + 1
 }
 
-/** 포크 중에 버리는 조작. 새 턴을 시작하거나 입력을 바꾸는 것과 두 번째 포크다. */
+/** 포크 중에 버리는 조작. 새 턴을 시작하거나 추천을 입력칸에 채우는 것과 두 번째 포크다. */
 private val ChatRoomIntent.isLockedWhileForking: Boolean
     get() =
         when (this) {

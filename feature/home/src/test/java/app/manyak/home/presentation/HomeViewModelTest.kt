@@ -1,5 +1,6 @@
 package app.manyak.home.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import app.manyak.analytics.domain.NoOpAnalytics
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
@@ -27,7 +28,10 @@ class HomeViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule(dispatcher)
 
-    private fun viewModel(repository: FakeStoryRepository) = HomeViewModel(repository, NoOpAnalytics)
+    private fun viewModel(
+        repository: FakeStoryRepository,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    ) = HomeViewModel(repository, NoOpAnalytics, savedStateHandle)
 
     @Test
     fun `카드가 없는 섹션은 빼고 서버 순서 그대로 담는다`() =
@@ -112,6 +116,22 @@ class HomeViewModelTest {
             }
 
             assertEquals(2, viewModel.uiState.value.refreshCount)
+        }
+
+    @Test
+    fun `프로세스가 다시 시작돼도 새로고침 횟수를 이어 센다`() =
+        runTest(dispatcher) {
+            val savedStateHandle = SavedStateHandle()
+            viewModel(FakeStoryRepository(), savedStateHandle).onIntent(HomeIntent.Refresh)
+            advanceUntilIdle()
+
+            val restored = viewModel(FakeStoryRepository(), savedStateHandle)
+            advanceUntilIdle()
+            assertEquals(1, restored.uiState.value.refreshCount)
+
+            restored.onIntent(HomeIntent.Refresh)
+            advanceUntilIdle()
+            assertEquals(2, restored.uiState.value.refreshCount)
         }
 
     @Test
