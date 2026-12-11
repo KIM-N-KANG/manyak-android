@@ -55,8 +55,7 @@ import app.manyak.designsystem.R as DesignsystemR
 /**
  * 채팅방. 셸 없는 전체 화면이며 상세 조회 렌더와 턴 진행, 추천 입력·선택지, 헤더 메뉴(새 채팅·신고·삭제)를 담는다.
  *
- * @param onReplaceChat 메뉴에서 새 채팅을 만들었다. 지금 방을 걷어내고 그 자리에 새 방을 연다.
- * @param onOpenChat 포크로 새 채팅을 만들었다. 지금 방 위에 새 방을 연다. 뒤로가기는 지금 방이다.
+ * @param onReplaceChat 새 채팅이나 포크로 새 방을 만들었다. 지금 방을 걷어내고 그 자리에 새 방을 연다.
  */
 @Composable
 fun ChatRoomScreen(
@@ -64,7 +63,6 @@ fun ChatRoomScreen(
     onBack: () -> Unit,
     onDeleted: () -> Unit,
     onReplaceChat: (String) -> Unit,
-    onOpenChat: (String) -> Unit,
     onOpenCreditCharge: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ChatRoomViewModel =
@@ -84,7 +82,6 @@ fun ChatRoomScreen(
         storyTitle = state.storyTitle,
         onDeleted = onDeleted,
         onReplaceChat = onReplaceChat,
-        onOpenChat = onOpenChat,
         onOpenCreditCharge = onOpenCreditCharge,
         onCloseMenu = { menuOpen = false },
         onCloseDeleteDialog = { confirmingDelete = false },
@@ -266,7 +263,7 @@ private fun ColumnScope.ChatRoomLoaded(
         longResponseEnabled = state.longResponseEnabled,
         modelCode = state.model,
         hasSuggestions = state.suggestions.hasCandidate,
-        isStreaming = state.isStreaming,
+        isLocked = state.isLocked,
         actions = composerActions(onIntent, onOpenSettings = { onIntent(ChatRoomIntent.SettingsOpened) }),
         tourTargets = tourTargets,
     )
@@ -341,6 +338,7 @@ private fun ChatRoomHeaderOverlay(
             // 방을 연 뒤에도 제목이 비어 있으면 참조 스토리가 삭제된 것이다 — 목록 카드와 같은 문구로 알린다.
             isStoryDeleted = phase == ChatRoomPhase.CONTENT && title.isBlank(),
             showsMenu = phase == ChatRoomPhase.CONTENT,
+            menuEnabled = !state.isForking,
             selectedModel = state.selectedModel,
             onBack = onBack,
             onOpenMenu = onOpenMenu,
@@ -355,6 +353,7 @@ private fun ChatRoomHeader(
     title: String,
     isStoryDeleted: Boolean,
     showsMenu: Boolean,
+    menuEnabled: Boolean,
     selectedModel: ChatModel?,
     onBack: () -> Unit,
     onOpenMenu: () -> Unit,
@@ -392,6 +391,8 @@ private fun ChatRoomHeader(
                         iconRes = DesignsystemR.drawable.ic_more_horizontal,
                         contentDescription = stringResource(ChatR.string.chat_room_menu),
                         onClick = onOpenMenu,
+                        // 포크로 방이 바뀌는 중에 새 채팅이나 삭제를 시작하면 그 요청이 중간에 끊긴다.
+                        enabled = menuEnabled,
                     )
                 }
             }

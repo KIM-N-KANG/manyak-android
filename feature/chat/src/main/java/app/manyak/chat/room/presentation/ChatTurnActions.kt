@@ -52,7 +52,7 @@ internal fun canRegenerate(turn: ChatRoomTurn): Boolean = turn.aiOutput.isNotBla
 internal fun TurnActionRow(
     showsRegenerate: Boolean,
     showsFork: Boolean,
-    forkEnabled: Boolean,
+    enabled: Boolean,
     onRegenerate: () -> Unit,
     onFork: () -> Unit,
 ) {
@@ -62,6 +62,7 @@ internal fun TurnActionRow(
             TurnActionButton(
                 iconRes = DesignsystemR.drawable.ic_refresh,
                 label = stringResource(ChatR.string.chat_room_regenerate),
+                enabled = enabled,
                 onClick = onRegenerate,
             )
         }
@@ -69,7 +70,7 @@ internal fun TurnActionRow(
             TurnActionButton(
                 iconRes = DesignsystemR.drawable.ic_split,
                 label = stringResource(ChatR.string.chat_room_fork),
-                enabled = forkEnabled,
+                enabled = enabled,
                 onClick = onFork,
             )
         }
@@ -125,7 +126,7 @@ private fun TurnActionButton(
  * 열리면 입력칸에 초점을 주고 커서를 끝에 둔다. 구성 변경으로 다시 그려져도 고치던 입력은 ViewModel 에 있다.
  * 키보드가 오르내리면 편집기 전체를 화면 안으로 당긴다. 입력칸은 커서 줄만 따라와 아래 버튼이 키보드에 가린다.
  *
- * @param busy 다른 생성이 진행 중이다. 고치던 입력은 두고 보내기만 막는다.
+ * @param busy 다른 생성이나 포크가 진행 중이다. 고치던 입력은 두고 보내기만 막는다.
  */
 @Composable
 internal fun ChatTurnEditor(

@@ -35,7 +35,6 @@ internal fun ChatRoomEffects(
     storyTitle: String,
     onDeleted: () -> Unit,
     onReplaceChat: (String) -> Unit,
-    onOpenChat: (String) -> Unit,
     onOpenCreditCharge: () -> Unit,
     onCloseMenu: () -> Unit,
     onCloseDeleteDialog: () -> Unit,
@@ -45,7 +44,6 @@ internal fun ChatRoomEffects(
     val currentStoryTitle by rememberUpdatedState(storyTitle)
     val currentOnDeleted by rememberUpdatedState(onDeleted)
     val currentOnReplaceChat by rememberUpdatedState(onReplaceChat)
-    val currentOnOpenChat by rememberUpdatedState(onOpenChat)
     val currentOnOpenCreditCharge by rememberUpdatedState(onOpenCreditCharge)
     val currentOnCloseMenu by rememberUpdatedState(onCloseMenu)
     val currentOnCloseDeleteDialog by rememberUpdatedState(onCloseDeleteDialog)
@@ -69,8 +67,6 @@ internal fun ChatRoomEffects(
                         currentOnCloseMenu()
                         currentOnReplaceChat(effect.chatId)
                     }
-
-                    is ChatRoomEffect.OpenChat -> currentOnOpenChat(effect.chatId)
 
                     is ChatRoomEffect.ShareLink -> {
                         currentOnCloseMenu()

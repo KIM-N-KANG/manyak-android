@@ -1,5 +1,6 @@
 package app.manyak.home.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import app.manyak.analytics.domain.NoOpAnalytics
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
@@ -27,7 +28,10 @@ class HomeViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule(dispatcher)
 
-    private fun viewModel(repository: FakeStoryRepository) = HomeViewModel(repository, NoOpAnalytics)
+    private fun viewModel(
+        repository: FakeStoryRepository,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    ) = HomeViewModel(repository, NoOpAnalytics, savedStateHandle)
 
     @Test
     fun `카드가 없는 섹션은 빼고 서버 순서 그대로 담는다`() =
@@ -95,6 +99,42 @@ class HomeViewModelTest {
         }
 
     @Test
+    fun `새로고침에 성공할 때만 새로고침 횟수가 는다`() =
+        runTest(dispatcher) {
+            val repository = FakeStoryRepository()
+            repository.queuedHomeResults += DomainResult.Failure(DomainError.Network)
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+            // 첫 조회의 재시도는 새로고침이 아니다.
+            viewModel.onIntent(HomeIntent.Retry)
+            advanceUntilIdle()
+            assertEquals(0, viewModel.uiState.value.refreshCount)
+
+            repeat(2) {
+                viewModel.onIntent(HomeIntent.Refresh)
+                advanceUntilIdle()
+            }
+
+            assertEquals(2, viewModel.uiState.value.refreshCount)
+        }
+
+    @Test
+    fun `프로세스가 다시 시작돼도 새로고침 횟수를 이어 센다`() =
+        runTest(dispatcher) {
+            val savedStateHandle = SavedStateHandle()
+            viewModel(FakeStoryRepository(), savedStateHandle).onIntent(HomeIntent.Refresh)
+            advanceUntilIdle()
+
+            val restored = viewModel(FakeStoryRepository(), savedStateHandle)
+            advanceUntilIdle()
+            assertEquals(1, restored.uiState.value.refreshCount)
+
+            restored.onIntent(HomeIntent.Refresh)
+            advanceUntilIdle()
+            assertEquals(2, restored.uiState.value.refreshCount)
+        }
+
+    @Test
     fun `새로고침이 실패하면 보던 섹션을 두고 토스트만 알린다`() =
         runTest(dispatcher) {
             val repository = FakeStoryRepository()
@@ -109,6 +149,7 @@ class HomeViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(shown, state.sections)
+            assertEquals(0, state.refreshCount)
             assertFalse(state.isRefreshing)
             assertFalse(state.loadFailed)
             assertEquals(HomeEffect.ShowRefreshFailed, effect.await())

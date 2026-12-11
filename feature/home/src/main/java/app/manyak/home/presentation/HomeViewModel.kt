@@ -1,5 +1,6 @@
 package app.manyak.home.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
@@ -20,6 +21,8 @@ data class HomeUiState(
     val loadFailed: Boolean = false,
     /** 목록을 그린 채로 다시 읽는 중. 골격이 아니라 당김 표시자가 이 상태를 말한다. */
     val isRefreshing: Boolean = false,
+    /** 당겨서 새로고침에 성공한 횟수. 늘면 화면이 가로 목록을 모두 첫 카드로 되돌린다. */
+    val refreshCount: Int = 0,
 )
 
 sealed interface HomeIntent {
@@ -36,6 +39,7 @@ sealed interface HomeEvent {
 
     data class Loaded(
         val sections: List<HomeSection>,
+        val refreshCount: Int,
     ) : HomeEvent
 
     data object LoadFailed : HomeEvent
@@ -59,8 +63,19 @@ class HomeViewModel
     constructor(
         private val storyRepository: HomeRepository,
         private val analytics: Analytics,
+        private val savedStateHandle: SavedStateHandle,
     ) : MviViewModel<HomeIntent, HomeUiState, HomeEvent, HomeEffect>(HomeUiState()) {
         private var loadJob: Job? = null
+
+        /**
+         * 화면이 가로 목록의 스크롤을 이 값별로 저장하므로 프로세스가 다시 시작돼도 이어 센다. 0부터 다시 세면 예전에
+         * 쓴 값에 닿았을 때 그때 저장한 위치가 되살아난다.
+         */
+        private var refreshCount: Int
+            get() = savedStateHandle[REFRESH_COUNT_KEY] ?: 0
+            set(value) {
+                savedStateHandle[REFRESH_COUNT_KEY] = value
+            }
 
         init {
             analytics.track(AnalyticsEvent.StoryListViewed(StoryListSection.ORIGINAL))
@@ -81,7 +96,11 @@ class HomeViewModel
                 viewModelScope.launch {
                     dispatchEvent(if (refresh) HomeEvent.RefreshStarted else HomeEvent.LoadStarted)
                     when (val result = storyRepository.homeSections()) {
-                        is DomainResult.Success -> dispatchEvent(HomeEvent.Loaded(result.value))
+                        is DomainResult.Success -> {
+                            if (refresh) refreshCount++
+                            dispatchEvent(HomeEvent.Loaded(result.value, refreshCount))
+                        }
+
                         is DomainResult.Failure ->
                             if (refresh) {
                                 dispatchEvent(HomeEvent.RefreshFailed)
@@ -110,6 +129,7 @@ class HomeViewModel
                         sections = event.sections.filter { section -> section.stories.isNotEmpty() },
                         loadFailed = false,
                         isRefreshing = false,
+                        refreshCount = event.refreshCount,
                     )
 
                 HomeEvent.LoadFailed ->
@@ -118,4 +138,8 @@ class HomeViewModel
                 // 새로고침 실패는 보고 있던 섹션을 건드리지 않는다. 알림은 토스트가 맡는다.
                 HomeEvent.RefreshFailed -> state.copy(isRefreshing = false)
             }
+
+        private companion object {
+            const val REFRESH_COUNT_KEY = "refreshCount"
+        }
     }
