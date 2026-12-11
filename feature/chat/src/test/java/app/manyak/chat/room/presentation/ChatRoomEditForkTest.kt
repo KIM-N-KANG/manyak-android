@@ -2,6 +2,7 @@ package app.manyak.chat.room.presentation
 
 import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
+import app.manyak.chat.entity.ChatInputMode
 import app.manyak.chat.entity.ChatStreamEvent
 import app.manyak.chat.entity.ChatTurn
 import app.manyak.chat.entity.GeneratingTurn
@@ -17,6 +18,7 @@ import app.manyak.testing.FakeAttendanceClaimer
 import app.manyak.testing.FakeCreditPolicyRepository
 import app.manyak.testing.FakeTrialsRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -225,7 +227,7 @@ class ChatRoomEditForkTest {
         }
 
     @Test
-    fun `포크는 확인 뒤 새 채팅으로 이동하고 잠금을 푼다`() =
+    fun `포크는 확인 뒤 지금 방을 새 방으로 바꾸고 잠금을 풀지 않는다`() =
         runTest(dispatcher) {
             val repository = FakeChatRepository()
             val viewModel = loaded(repository, twoTurns())
@@ -240,10 +242,12 @@ class ChatRoomEditForkTest {
             advanceUntilIdle()
 
             assertEquals(listOf(1L), repository.forkedTurnIds)
-            assertEquals(ChatRoomEffect.OpenChat("chat-forked"), viewModel.uiEffect.first())
-            assertFalse(viewModel.uiState.value.isForking)
-            // 원래 채팅은 그대로다.
-            assertEquals(2, viewModel.uiState.value.turns.size)
+            assertEquals(ChatRoomEffect.NavigateToChat("chat-forked"), viewModel.uiEffect.first())
+            // 이동 중에 버튼이 되살아나면 두 번째 방이 만들어진다.
+            assertTrue(viewModel.uiState.value.isForking)
+            viewModel.onIntent(ChatRoomIntent.ForkRequested(turnId = 1))
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.turnConfirm)
         }
 
     @Test
@@ -261,6 +265,39 @@ class ChatRoomEditForkTest {
 
             assertEquals(ChatRoomEffect.ShowForkFailed, viewModel.uiEffect.first())
             assertFalse(viewModel.uiState.value.isForking)
+        }
+
+    @Test
+    fun `포크를 요청하는 동안은 새 턴을 시작하지 않고 실패하면 다시 받는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val gate = CompletableDeferred<Unit>()
+            repository.forkGate = gate
+            repository.queuedForkResults += DomainResult.Failure(DomainError.Network)
+            val viewModel = loaded(repository, twoTurns())
+            viewModel.onIntent(ChatRoomIntent.InputModeChanged(ChatInputMode.PLAIN))
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("계속 걷는다."))
+            viewModel.onIntent(ChatRoomIntent.ForkRequested(turnId = 1))
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.TurnConfirmAccepted)
+            advanceUntilIdle()
+
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            viewModel.onIntent(ChatRoomIntent.RegenerateRequested(turnId = 2))
+            viewModel.onIntent(ChatRoomIntent.EditRequested(turnId = 1))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isLocked)
+            assertTrue(repository.streamedInputs.isEmpty())
+            assertNull(viewModel.uiState.value.turnConfirm)
+            assertNull(viewModel.uiState.value.editing)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLocked)
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+            assertEquals(listOf("계속 걷는다."), repository.streamedInputs)
         }
 
     @Test

@@ -58,7 +58,7 @@ internal fun LazyListScope.turnItems(
 }
 
 /**
- * 확정 턴 하나. 재생성 버튼은 **마지막 턴에만** 붙고, 입력 수정과 포크는 모든 턴에 붙어 생성 중에 잠긴다.
+ * 확정 턴 하나. 재생성 버튼은 **마지막 턴에만** 붙고, 입력 수정과 포크는 모든 턴에 붙어 생성과 포크 중에 잠긴다.
  * 입력을 고치는 중이면 사용자 입력 자리에 [editing] 의 편집기를 두고 아래 응답을 흐린다.
  */
 @Composable
@@ -76,7 +76,7 @@ private fun TurnBlock(
             ChatTurnEditor(
                 editing = editing,
                 original = turn.userInput,
-                busy = state.isStreaming,
+                busy = state.isLocked,
                 onDraftChange = { text -> onIntent(ChatRoomIntent.EditDraftChanged(text)) },
                 onCancel = { onIntent(ChatRoomIntent.EditCancelled) },
                 onSubmit = { onIntent(ChatRoomIntent.EditSubmitted) },
@@ -84,7 +84,7 @@ private fun TurnBlock(
         } else if (turn.userInput.isNotBlank()) {
             ChatUserBand(text = turn.userInput) {
                 EditTurnButton(
-                    enabled = !state.isStreaming,
+                    enabled = !state.isLocked,
                     onClick = { onIntent(ChatRoomIntent.EditRequested(turn.id)) },
                 )
             }
@@ -100,7 +100,7 @@ private fun TurnBlock(
             TurnActionRow(
                 showsRegenerate = isLast && canRegenerate(turn),
                 showsFork = turn.aiOutput.isNotBlank(),
-                forkEnabled = !state.isStreaming && !state.isForking,
+                enabled = !state.isLocked,
                 onRegenerate = { onIntent(ChatRoomIntent.RegenerateRequested(turn.id)) },
                 onFork = { onIntent(ChatRoomIntent.ForkRequested(turn.id)) },
             )

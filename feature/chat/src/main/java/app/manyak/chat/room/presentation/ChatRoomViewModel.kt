@@ -155,7 +155,7 @@ data class ChatRoomUiState(
     /** 입력을 고치는 중인 턴. 그 턴이 목록에 없으면 편집기를 그리지 않는다. */
     val editing: TurnEditing? = null,
     val turnConfirm: TurnConfirm? = null,
-    /** 포크 요청 중. 포크 버튼을 잠근다. */
+    /** 포크 요청 중. 성공하면 이 방이 새 방으로 바뀐다. */
     val isForking: Boolean = false,
     /** 삭제 요청 중. 확인 다이얼로그의 버튼을 잠근다. */
     val isDeleting: Boolean = false,
@@ -179,6 +179,13 @@ data class ChatRoomUiState(
 ) {
     val selectedModel: ChatModel?
         get() = models.firstOrNull { candidate -> candidate.code == model }
+
+    /**
+     * 입력과 전송, 턴 버튼의 잠금. 포크 중에 턴을 시작하면 방이 바뀌며 받던 응답과 쓰던 입력이 사라지므로 생성 중처럼
+     * 잠근다.
+     */
+    val isLocked: Boolean
+        get() = isStreaming || isForking
 
     /** 참조 스토리가 남아 있어야 신고·새 채팅을 둘 수 있다. */
     val hasStory: Boolean
@@ -531,17 +538,12 @@ sealed interface ChatRoomEffect {
     /** 삭제가 끝났다. 화면이 안내하고 채팅 탭으로 돌아간다. */
     data object ChatDeleted : ChatRoomEffect
 
-    /** 새 채팅이 만들어졌다. 화면이 지금 방을 새 방으로 바꿔 연다. */
+    /** 새 채팅이나 포크로 새 방이 만들어졌다. 화면이 지금 방을 새 방으로 바꿔 연다. */
     data class NavigateToChat(
         val chatId: String,
     ) : ChatRoomEffect
 
     data object ShowNewChatFailed : ChatRoomEffect
-
-    /** 포크로 새 채팅이 만들어졌다. 화면이 지금 방 위에 새 방을 연다. 뒤로가기는 지금 방이다. */
-    data class OpenChat(
-        val chatId: String,
-    ) : ChatRoomEffect
 
     data object ShowForkFailed : ChatRoomEffect
 
@@ -633,7 +635,6 @@ class ChatRoomViewModel
         private var deleteJob: Job? = null
         private var newChatJob: Job? = null
         private var shareJob: Job? = null
-        private var forkJob: Job? = null
         private var tourJob: Job? = null
         private var realtimeImageNudgeJob: Job? = null
         private var realtimeImageNudgePending = false
@@ -680,6 +681,9 @@ class ChatRoomViewModel
 
         private var turnConfirm: TurnConfirm? = null
 
+        /** 포크 요청 중인지. 성공한 뒤에는 방이 바뀔 때까지 켜 둔다. */
+        private var isForking = false
+
         /** 생성의 사건을 받는 중인지. 결과를 확정하는 동안은 끊지 않으려고 [isStreaming] 과 따로 둔다. */
         private var receiving = false
 
@@ -718,7 +722,12 @@ class ChatRoomViewModel
         }
 
         override suspend fun handleIntent(intent: ChatRoomIntent) {
+            if (isForking && intent.isLockedWhileForking) return
             intent.analyticsEvent(chatId, composer)?.let(analytics::track)
+            handleComposerAction(intent)
+        }
+
+        private suspend fun handleComposerAction(intent: ChatRoomIntent) {
             when (intent) {
                 ChatRoomIntent.Retry -> load()
 
@@ -930,29 +939,28 @@ class ChatRoomViewModel
         }
 
         private suspend fun requestFork(turnId: Long) {
-            if (isStreaming || forkJob?.isActive == true) return
+            if (isStreaming) return
             val index = turns.indexOfFirst { turn -> turn.id == turnId }
             if (index == -1) return
             analytics.track(AnalyticsEvent.ChatForkButtonClicked(chatId, turnNumber = index + 1))
             showTurnConfirm(TurnConfirm.Fork(turnId))
         }
 
-        /**
-         * 지금 방은 그대로 두고 새 방을 그 위에 연다. 지금 방은 새 방 아래에 남으므로 성공해도 잠금을 푼다.
-         * 돌아왔을 때 포크 버튼이 잠겨 있으면 안 된다. 두 번째 포크는 확인 창을 다시 거쳐야 해 이동 중에 생기지 않는다.
-         */
-        private fun fork(turnId: Long) {
-            if (forkJob?.isActive == true) return
-            forkJob =
-                viewModelScope.launch {
-                    dispatchEvent(ChatRoomEvent.ForkChanged(inProgress = true))
-                    when (val result = chatRepository.forkChat(chatId, turnId)) {
-                        is DomainResult.Success -> dispatchEffect(ChatRoomEffect.OpenChat(result.value.id))
+        /** 성공하면 화면이 지금 방을 새 방으로 바꿔 열므로 새 채팅처럼 잠금을 풀지 않는다. */
+        private suspend fun fork(turnId: Long) {
+            isForking = true
+            dispatchEvent(ChatRoomEvent.ForkChanged(inProgress = true))
+            viewModelScope.launch {
+                when (val result = chatRepository.forkChat(chatId, turnId)) {
+                    is DomainResult.Success -> dispatchEffect(ChatRoomEffect.NavigateToChat(result.value.id))
 
-                        is DomainResult.Failure -> dispatchEffect(ChatRoomEffect.ShowForkFailed)
+                    is DomainResult.Failure -> {
+                        isForking = false
+                        dispatchEvent(ChatRoomEvent.ForkChanged(inProgress = false))
+                        dispatchEffect(ChatRoomEffect.ShowForkFailed)
                     }
-                    dispatchEvent(ChatRoomEvent.ForkChanged(inProgress = false))
                 }
+            }
         }
 
         /**
@@ -1898,6 +1906,23 @@ private fun List<ChatRoomTurn>.activeTurnNumber(replacingTurnId: Long?): Int {
     val index = indexOfFirst { turn -> turn.id == replacingTurnId }
     return if (index == -1) size + 1 else index + 1
 }
+
+/** 포크 중에 버리는 조작. 새 턴을 시작하거나 입력을 바꾸는 것과 두 번째 포크다. */
+private val ChatRoomIntent.isLockedWhileForking: Boolean
+    get() =
+        when (this) {
+            ChatRoomIntent.Sent,
+            is ChatRoomIntent.SuggestionSent,
+            is ChatRoomIntent.SuggestionFilled,
+            ChatRoomIntent.RandomSuggestionSent,
+            is ChatRoomIntent.RegenerateRequested,
+            is ChatRoomIntent.EditRequested,
+            ChatRoomIntent.EditSubmitted,
+            is ChatRoomIntent.ForkRequested,
+            -> true
+
+            else -> false
+        }
 
 private val ChatInputMode.messageInputMode: MessageInputMode
     get() = if (this == ChatInputMode.BLOCK) MessageInputMode.BLOCK else MessageInputMode.PLAIN

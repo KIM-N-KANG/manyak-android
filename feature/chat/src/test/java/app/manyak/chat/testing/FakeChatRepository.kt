@@ -179,12 +179,16 @@ internal class FakeChatRepository : ChatRepository {
     val forkedTurnIds = mutableListOf<Long>()
     val queuedForkResults = ArrayDeque<DomainResult<CreatedChat>>()
 
+    /** 포크가 응답 전에 멈춰 있어야 하는 테스트가 채운다. */
+    var forkGate: CompletableDeferred<Unit>? = null
+
     override suspend fun forkChat(
         chatId: String,
         turnId: Long,
     ): DomainResult<CreatedChat> {
         yield()
         forkedTurnIds += turnId
+        forkGate?.await()
         return queuedForkResults.removeFirstOrNull() ?: DomainResult.Success(CreatedChat(id = "chat-forked"))
     }
 
