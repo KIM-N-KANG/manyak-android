@@ -95,6 +95,26 @@ class HomeViewModelTest {
         }
 
     @Test
+    fun `새로고침에 성공할 때만 새로고침 횟수가 는다`() =
+        runTest(dispatcher) {
+            val repository = FakeStoryRepository()
+            repository.queuedHomeResults += DomainResult.Failure(DomainError.Network)
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+            // 첫 조회의 재시도는 새로고침이 아니다.
+            viewModel.onIntent(HomeIntent.Retry)
+            advanceUntilIdle()
+            assertEquals(0, viewModel.uiState.value.refreshCount)
+
+            repeat(2) {
+                viewModel.onIntent(HomeIntent.Refresh)
+                advanceUntilIdle()
+            }
+
+            assertEquals(2, viewModel.uiState.value.refreshCount)
+        }
+
+    @Test
     fun `새로고침이 실패하면 보던 섹션을 두고 토스트만 알린다`() =
         runTest(dispatcher) {
             val repository = FakeStoryRepository()
@@ -109,6 +129,7 @@ class HomeViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(shown, state.sections)
+            assertEquals(0, state.refreshCount)
             assertFalse(state.isRefreshing)
             assertFalse(state.loadFailed)
             assertEquals(HomeEffect.ShowRefreshFailed, effect.await())

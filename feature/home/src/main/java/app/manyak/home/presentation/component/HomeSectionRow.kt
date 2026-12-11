@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import app.manyak.home.R as HomeR
 @Composable
 internal fun HomeSectionRow(
     name: String,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
     cards: LazyListScope.(cardWidth: Dp) -> Unit,
 ) {
@@ -53,12 +56,13 @@ internal fun HomeSectionRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        SectionCards(cards = cards)
+        SectionCards(listState = listState, cards = cards)
     }
 }
 
 @Composable
 private fun SectionCards(
+    listState: LazyListState = rememberLazyListState(),
     userScrollEnabled: Boolean = true,
     cards: LazyListScope.(cardWidth: Dp) -> Unit,
 ) {
@@ -70,6 +74,7 @@ private fun SectionCards(
         val peekWidth = gutter - cardGap
         val cardWidth = (maxWidth - gutter - cardGap * 2 - peekWidth) / 2
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(cardGap),
             userScrollEnabled = userScrollEnabled,

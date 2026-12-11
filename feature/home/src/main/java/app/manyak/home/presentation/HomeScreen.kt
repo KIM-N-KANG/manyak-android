@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +108,7 @@ private fun HomeContent(
         ) {
             HomeSections(
                 sections = state.sections,
+                refreshCount = state.refreshCount,
                 listPadding = contentPadding,
                 onOpenStory = onOpenStory,
                 onOpenTerms = onOpenTerms,
@@ -145,6 +148,7 @@ private fun HomeContent(
 @Composable
 private fun HomeSections(
     sections: List<HomeSection>,
+    refreshCount: Int,
     listPadding: PaddingValues,
     onOpenStory: (String) -> Unit,
     onOpenTerms: () -> Unit,
@@ -162,6 +166,9 @@ private fun HomeSections(
             val sectionKey = section.listKey(index)
             HomeSectionRow(
                 name = section.name,
+                // key 로 저장 자리까지 새로 잡는다. rememberSaveable 의 inputs 로는 새로고침 때 화면 밖에 있던 섹션이
+                // 다시 보일 때 예전 위치로 되살아난다.
+                listState = key(refreshCount) { rememberLazyListState() },
                 modifier = if (index > 0) Modifier.padding(top = ManyakTheme.spacing.block) else Modifier,
             ) { cardWidth ->
                 itemsIndexed(section.stories, key = { _, story -> story.id }) { position, story ->

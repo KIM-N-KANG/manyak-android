@@ -20,6 +20,8 @@ data class HomeUiState(
     val loadFailed: Boolean = false,
     /** 목록을 그린 채로 다시 읽는 중. 골격이 아니라 당김 표시자가 이 상태를 말한다. */
     val isRefreshing: Boolean = false,
+    /** 당겨서 새로고침에 성공한 횟수. 늘면 화면이 가로 목록을 모두 첫 카드로 되돌린다. */
+    val refreshCount: Int = 0,
 )
 
 sealed interface HomeIntent {
@@ -36,6 +38,7 @@ sealed interface HomeEvent {
 
     data class Loaded(
         val sections: List<HomeSection>,
+        val refreshed: Boolean,
     ) : HomeEvent
 
     data object LoadFailed : HomeEvent
@@ -81,7 +84,7 @@ class HomeViewModel
                 viewModelScope.launch {
                     dispatchEvent(if (refresh) HomeEvent.RefreshStarted else HomeEvent.LoadStarted)
                     when (val result = storyRepository.homeSections()) {
-                        is DomainResult.Success -> dispatchEvent(HomeEvent.Loaded(result.value))
+                        is DomainResult.Success -> dispatchEvent(HomeEvent.Loaded(result.value, refreshed = refresh))
                         is DomainResult.Failure ->
                             if (refresh) {
                                 dispatchEvent(HomeEvent.RefreshFailed)
@@ -110,6 +113,7 @@ class HomeViewModel
                         sections = event.sections.filter { section -> section.stories.isNotEmpty() },
                         loadFailed = false,
                         isRefreshing = false,
+                        refreshCount = if (event.refreshed) state.refreshCount + 1 else state.refreshCount,
                     )
 
                 HomeEvent.LoadFailed ->
