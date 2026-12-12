@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +108,7 @@ private fun HomeContent(
         ) {
             HomeSections(
                 sections = state.sections,
+                refreshCount = state.refreshCount,
                 listPadding = contentPadding,
                 onOpenStory = onOpenStory,
                 onOpenTerms = onOpenTerms,
@@ -145,6 +148,7 @@ private fun HomeContent(
 @Composable
 private fun HomeSections(
     sections: List<HomeSection>,
+    refreshCount: Int,
     listPadding: PaddingValues,
     onOpenStory: (String) -> Unit,
     onOpenTerms: () -> Unit,
@@ -152,6 +156,14 @@ private fun HomeSections(
 ) {
     val analytics = LocalAnalytics.current
     val impressions = rememberImpressionTracker()
+    // 목록 항목 안에 두면 화면 밖으로 나간 줄의 위치가 이 화면을 떠날 때 버려지므로 목록 밖에 둔다. 새로고침은 key 로
+    // 저장 자리까지 새로 잡는다. rememberSaveable 의 inputs 로는 이 화면을 떠난 사이에 끝난 새로고침이 반영되지 않는다.
+    val rowStates =
+        key(refreshCount) {
+            sections.mapIndexed { index, section ->
+                key(section.listKey(index)) { rememberLazyListState() }
+            }
+        }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -162,6 +174,7 @@ private fun HomeSections(
             val sectionKey = section.listKey(index)
             HomeSectionRow(
                 name = section.name,
+                listState = rowStates[index],
                 modifier = if (index > 0) Modifier.padding(top = ManyakTheme.spacing.block) else Modifier,
             ) { cardWidth ->
                 itemsIndexed(section.stories, key = { _, story -> story.id }) { position, story ->

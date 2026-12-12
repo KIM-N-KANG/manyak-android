@@ -51,7 +51,7 @@ class ChatComposerKeyboardTest {
                     choicesEnabled = true,
                     realtimeImageEnabled = false,
                     hasSuggestions = false,
-                    isStreaming = false,
+                    isLocked = false,
                     actions =
                         ChatComposerActions(
                             onPlainTextChange = { state = state.copy(plainText = it) },
@@ -89,7 +89,7 @@ class ChatComposerKeyboardTest {
                         choicesEnabled = true,
                         realtimeImageEnabled = true,
                         hasSuggestions = false,
-                        isStreaming = false,
+                        isLocked = false,
                         actions =
                             ChatComposerActions(
                                 onPlainTextChange = { state = state.copy(plainText = it) },

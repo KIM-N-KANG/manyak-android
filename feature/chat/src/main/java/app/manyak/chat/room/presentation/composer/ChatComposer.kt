@@ -44,7 +44,7 @@ internal fun ChatComposer(
     choicesEnabled: Boolean,
     realtimeImageEnabled: Boolean,
     hasSuggestions: Boolean,
-    isStreaming: Boolean,
+    isLocked: Boolean,
     actions: ChatComposerActions,
     modifier: Modifier = Modifier,
     turnCost: Long? = null,
@@ -59,7 +59,7 @@ internal fun ChatComposer(
             hasInput = state.hasInput,
             hasSuggestions = hasSuggestions,
             choicesEnabled = choicesEnabled,
-            isStreaming = isStreaming,
+            isStreaming = isLocked,
         )
     val onSend: () -> Unit = { if (state.hasInput) actions.onSend() else actions.onSendRandomSuggestion() }
 
@@ -72,7 +72,7 @@ internal fun ChatComposer(
             modifier = toolbarModifier,
             mode = state.mode,
             canAddBlock = state.blocks.canAddBlock(),
-            enabled = !isStreaming,
+            enabled = !isLocked,
             realtimeImageEnabled = realtimeImageEnabled,
             turnCost = turnCost,
             promotionTurnCost = promotionTurnCost,
@@ -95,7 +95,7 @@ internal fun ChatComposer(
             BlockComposer(
                 modifier = modifier,
                 blocks = state.blocks,
-                enabled = !isStreaming,
+                enabled = !isLocked,
                 actions = actions,
                 toolbar = toolbar,
             )
@@ -104,7 +104,7 @@ internal fun ChatComposer(
             PlainComposer(
                 modifier = modifier,
                 state = plainState,
-                enabled = !isStreaming,
+                enabled = !isLocked,
                 onDisabledTap = actions.onLockedTap,
                 toolbar = toolbar,
             )
@@ -286,7 +286,7 @@ private fun ChatComposerBlockPreview() {
             choicesEnabled = true,
             realtimeImageEnabled = true,
             hasSuggestions = true,
-            isStreaming = false,
+            isLocked = false,
             actions = previewActions(),
         )
     }
@@ -301,7 +301,7 @@ private fun ChatComposerPlainPreview() {
             choicesEnabled = true,
             realtimeImageEnabled = true,
             hasSuggestions = true,
-            isStreaming = false,
+            isLocked = false,
             actions = previewActions(),
         )
     }
@@ -316,7 +316,7 @@ private fun ChatComposerStreamingPreview() {
             choicesEnabled = true,
             realtimeImageEnabled = true,
             hasSuggestions = true,
-            isStreaming = true,
+            isLocked = true,
             actions = previewActions(),
         )
     }
