@@ -79,7 +79,7 @@ internal fun DraftSaveFeedback(
 
 /** 덮어쓰면 다른 곳에서 저장한 내용을 잃어 파괴적 확인으로 묻는다. 바깥 누르기와 뒤로가기는 서버 내용을 그대로 둔다. */
 @Composable
-internal fun DraftConflictDialog(onResolve: (overwrite: Boolean) -> Unit) {
+private fun DraftConflictDialog(onResolve: (overwrite: Boolean) -> Unit) {
     ManyakDestructiveDialog(
         title = stringResource(CreateR.string.general_editor_draft_conflict_title),
         description = stringResource(CreateR.string.general_editor_draft_conflict_description),

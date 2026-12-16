@@ -51,8 +51,7 @@ class StorylineGenerationServerDraftTest {
             val store = store()
             assertEquals(FunnelEntryOutcome.READY, store.ensureRestored())
 
-            assertEquals(StoryDraftSave.Saved(1), store.saveKeywordDraft(keyword("가")))
-            assertEquals(StoryDraftSave.Saved(2), store.saveKeywordDraft(keyword("나")))
+            saveKeyword(store, keyword("가"), keyword("나"))
 
             assertEquals(listOf(null, 1), server.saves.map { it.baseVersion })
             assertTrue(server.saves.all { it.record is PendingStoryCreation.KeywordDraft })
@@ -65,7 +64,7 @@ class StorylineGenerationServerDraftTest {
         runTest {
             val store = store()
             store.ensureRestored()
-            store.saveKeywordDraft(keyword("가"))
+            saveKeyword(store, keyword("가"))
 
             store.generate(sampleGenerationInput())
             runCurrent()
@@ -346,7 +345,7 @@ class StorylineGenerationServerDraftTest {
             val store = store()
 
             assertEquals(FunnelEntryOutcome.NOT_FOUND, store.ensureRestored(resume = true))
-            store.saveKeywordDraft(keyword("가"))
+            saveKeyword(store, keyword("가"))
 
             // 생성 결과를 잃은 초안은 같은 ID 로 덮어써 새로 시작한다.
             assertEquals(4, server.saves.single().baseVersion)
@@ -434,7 +433,7 @@ class StorylineGenerationServerDraftTest {
         runTest {
             val store = store()
             store.ensureRestored()
-            store.saveKeywordDraft(keyword("가"))
+            saveKeyword(store, keyword("가"))
             store.generate(sampleGenerationInput())
             advanceUntilIdle()
 
@@ -450,13 +449,25 @@ class StorylineGenerationServerDraftTest {
         runTest {
             val store = store()
             store.ensureRestored()
-            store.saveKeywordDraft(keyword("가"))
+            saveKeyword(store, keyword("가"), keyword(""))
 
-            assertEquals(StoryDraftSave.Saved(0), store.saveKeywordDraft(keyword("")))
-
+            assertEquals(DraftSaveStatus.SAVED, store.draftSave.value.status)
             assertEquals(listOf(TEST_DRAFT_ID), server.deleted)
             assertTrue(!store.hasSavedDraft())
         }
+
+    /** 키워드 화면처럼 빈 입력으로 키워드 단계를 연 뒤 입력마다 미러링하고 저장한다. */
+    private fun TestScope.saveKeyword(
+        store: StorylineGenerationStore,
+        vararg snapshots: KeywordDraftSnapshot,
+    ) {
+        store.startKeywordDraft(baseline = keyword(""), stored = null)
+        snapshots.forEach { snapshot ->
+            store.updateKeyword(snapshot)
+            store.saveDraft()
+            runCurrent()
+        }
+    }
 
     private fun keyword(name: String): KeywordDraftSnapshot =
         KeywordDraftSnapshot(

@@ -78,7 +78,7 @@ class CreateKeywordViewModelTest {
             vm.onIntent(CreateKeywordIntent.ToggleSupportingCharacter(1))
             advanceUntilIdle()
             assertEquals(setOf(1L), vm.uiState.value.collapsedCharacterIds)
-            assertFalse(vm.uiState.value.hasUnsavedChanges)
+            assertFalse(vm.draftSave.value.hasUnsavedChanges)
             vm.onIntent(CreateKeywordIntent.ToggleProvidedTag(KeywordTarget.Genre, 1))
             vm.onIntent(CreateKeywordIntent.GoNext)
             advanceUntilIdle()
@@ -386,15 +386,15 @@ class CreateKeywordViewModelTest {
             advanceUntilIdle()
 
             // 아무것도 건드리지 않았으면 저장할 것이 없다.
-            assertFalse(viewModel.uiState.value.draftSave.canSave)
+            assertFalse(viewModel.draftSave.value.canSave)
 
             viewModel.onIntent(CreateKeywordIntent.ToggleProvidedTag(KeywordTarget.Genre, tagId = 1L))
             advanceUntilIdle()
 
             assertNull(pending.read(TEST_DRAFT_ID))
-            assertEquals(DraftSaveStatus.IDLE, viewModel.uiState.value.draftSave.status)
-            assertTrue(viewModel.uiState.value.draftSave.canSave)
-            assertTrue(viewModel.uiState.value.draftSave.hasUnsavedChanges)
+            assertEquals(DraftSaveStatus.IDLE, viewModel.draftSave.value.status)
+            assertTrue(viewModel.draftSave.value.canSave)
+            assertTrue(viewModel.draftSave.value.hasUnsavedChanges)
 
             viewModel.onIntent(CreateKeywordIntent.SaveDraft)
             advanceUntilIdle()
@@ -403,9 +403,9 @@ class CreateKeywordViewModelTest {
             assertNull(pending.read(TEST_DRAFT_ID))
             val record = server.stored.getValue(TEST_DRAFT_ID).first as PendingStoryCreation.KeywordDraft
             assertEquals(listOf(1L), record.snapshot.selectedGenreTagIds)
-            assertFalse(viewModel.uiState.value.draftSave.hasUnsavedChanges)
+            assertFalse(viewModel.draftSave.value.hasUnsavedChanges)
             // 저장하고 나면 다시 편집하기 전까지 저장할 것이 없다.
-            assertFalse(viewModel.uiState.value.draftSave.canSave)
+            assertFalse(viewModel.draftSave.value.canSave)
         }
 
     @Test
@@ -453,7 +453,7 @@ class CreateKeywordViewModelTest {
             runCurrent()
 
             assertEquals(1, server.saves.size)
-            assertEquals(DraftSaveStatus.SAVED, viewModel.uiState.value.draftSave.status)
+            assertEquals(DraftSaveStatus.SAVED, viewModel.draftSave.value.status)
 
             // 입력이 바뀌면 다시 쓴다.
             viewModel.onIntent(CreateKeywordIntent.ChangeCharacterName(KeywordTarget.Protagonist, "새 이름"))
@@ -474,12 +474,12 @@ class CreateKeywordViewModelTest {
             advanceTimeBy(DRAFT_SAVE_LOCK_MS - 1)
             runCurrent()
 
-            assertEquals(DraftSaveStatus.SAVED, viewModel.uiState.value.draftSave.status)
+            assertEquals(DraftSaveStatus.SAVED, viewModel.draftSave.value.status)
 
             advanceTimeBy(1)
             runCurrent()
 
-            assertEquals(DraftSaveStatus.IDLE, viewModel.uiState.value.draftSave.status)
+            assertEquals(DraftSaveStatus.IDLE, viewModel.draftSave.value.status)
         }
 
     @Test
@@ -496,14 +496,14 @@ class CreateKeywordViewModelTest {
             advanceTimeBy(DRAFT_SAVE_LOCK_MS - 1)
             runCurrent()
 
-            assertEquals(DraftSaveStatus.SAVED, viewModel.uiState.value.draftSave.status)
-            assertTrue(viewModel.uiState.value.draftSave.hasUnsavedChanges)
+            assertEquals(DraftSaveStatus.SAVED, viewModel.draftSave.value.status)
+            assertTrue(viewModel.draftSave.value.hasUnsavedChanges)
 
             advanceTimeBy(1)
             runCurrent()
 
-            assertEquals(DraftSaveStatus.IDLE, viewModel.uiState.value.draftSave.status)
-            assertTrue(viewModel.uiState.value.draftSave.canSave)
+            assertEquals(DraftSaveStatus.IDLE, viewModel.draftSave.value.status)
+            assertTrue(viewModel.draftSave.value.canSave)
         }
 
     @Test
@@ -519,14 +519,14 @@ class CreateKeywordViewModelTest {
 
             viewModel.onIntent(CreateKeywordIntent.ToggleProvidedTag(KeywordTarget.Genre, tagId = 1L))
             advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.draftSave.canSave)
+            assertTrue(viewModel.draftSave.value.canSave)
 
             viewModel.onIntent(CreateKeywordIntent.SaveDraft)
             advanceUntilIdle()
 
             assertNull(pending.read(TEST_DRAFT_ID))
             assertEquals(listOf(TEST_DRAFT_ID), server.deleted)
-            assertFalse(viewModel.uiState.value.draftSave.hasUnsavedChanges)
+            assertFalse(viewModel.draftSave.value.hasUnsavedChanges)
         }
 
     @Test
@@ -543,8 +543,8 @@ class CreateKeywordViewModelTest {
             advanceUntilIdle()
 
             assertNull(pending.read(TEST_DRAFT_ID))
-            assertEquals(DraftSaveStatus.IDLE, viewModel.uiState.value.draftSave.status)
-            assertTrue(viewModel.uiState.value.draftSave.hasUnsavedChanges)
+            assertEquals(DraftSaveStatus.IDLE, viewModel.draftSave.value.status)
+            assertTrue(viewModel.draftSave.value.hasUnsavedChanges)
         }
 
     @Test
@@ -598,8 +598,8 @@ class CreateKeywordViewModelTest {
             assertEquals(CharacterGender.MALE, state.protagonist.gender)
             assertEquals(setOf(10L), state.protagonist.selectedTagIds)
             // 복원 직후 화면은 디스크와 같으므로 저장하지 않은 변경으로 세지 않는다.
-            assertEquals(DraftSaveStatus.IDLE, state.draftSave.status)
-            assertFalse(state.draftSave.hasUnsavedChanges)
+            assertEquals(DraftSaveStatus.IDLE, viewModel.draftSave.value.status)
+            assertFalse(viewModel.draftSave.value.hasUnsavedChanges)
             assertTrue(pending.read(TEST_DRAFT_ID) is PendingStoryCreation.KeywordDraft)
         }
 
@@ -637,7 +637,7 @@ class CreateKeywordViewModelTest {
             assertEquals(setOf(1L), state.selectedGenreTagIds)
             assertEquals(setOf(2L), state.protagonist.selectedTagIds)
             // 돌아온 입력은 저장한 것이 아니다.
-            assertTrue(state.draftSave.hasUnsavedChanges)
+            assertTrue(viewModel.draftSave.value.hasUnsavedChanges)
 
             viewModel.onIntent(CreateKeywordIntent.GenerateStorylines)
             advanceUntilIdle()

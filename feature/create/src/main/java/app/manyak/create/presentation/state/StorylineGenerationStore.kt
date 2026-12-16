@@ -170,6 +170,15 @@ class StorylineGenerationStore
         var progress: CreationProgress = CreationProgress()
             private set
 
+        /** 키워드 단계의 입력 미러. 키워드 화면이 진입 판정을 마친 뒤부터 생성을 시작할 때까지만 있다. */
+        private var keyword: KeywordDraftSnapshot? = null
+
+        /** 저장 버튼과 이탈 경고가 비교하는 키워드 기준선. 복원한 입력을 화면에 옮긴 모양이다. */
+        private var keywordBaseline: KeywordDraftSnapshot? = null
+
+        /** 저장소에 있다고 아는 키워드 입력. 지금 입력이 이것과 다를 때만 쓴다. 복원한 것이 없으면 null 이다. */
+        private var storedKeyword: KeywordDraftSnapshot? = null
+
         /** 디스크에 마지막으로 반영된 진행. [progress] 와 갈리면 저장하지 않은 변경이 있다는 뜻이다. */
         private var savedProgress: CreationProgress = CreationProgress()
 
@@ -229,6 +238,9 @@ class StorylineGenerationStore
             lastResult = null
             lastCompletionCommand = null
             progress = CreationProgress()
+            // 키워드 단계가 끝난다. 그 단계의 충돌 확인이 다음 화면에 남지 않게 함께 거둔다.
+            keyword = null
+            conflictVersion = null
             startRun(
                 StorylineGenerationCommand(
                     requestId = newRequestId(),
@@ -419,18 +431,38 @@ class StorylineGenerationStore
         suspend fun hasSavedDraft(): Boolean = draftId?.let { session.hasSavedDraft(it) } == true
 
         /**
-         * 키워드 입력을 저장한다. 서버 세션은 서버 키워드 초안에 쓰고 기기에 남기지 않는다. 입력을 모두 지웠으면 저장본을 지운다.
-         * [overwriteVersion]은 충돌 확인에서 지금 내용으로 저장하기로 한 서버의 현재 버전이다.
+         * 키워드 화면이 진입 판정을 마치고 키워드 단계의 저장을 연다. [baseline]은 저장하지 않은 변경을 가르는 기준이고,
+         * [stored]는 저장소에 있는 입력이다. 복원한 것이 없으면 null 이라 처음 저장은 늘 쓴다.
          */
-        suspend fun saveKeywordDraft(
-            snapshot: KeywordDraftSnapshot,
-            overwriteVersion: Int? = null,
-        ): StoryDraftSave {
-            val owner = draftId ?: return StoryDraftSave.Failed
-            return persistenceMutex.withLock {
-                overwriteVersion?.let(session::overwrite)
-                session.saveKeyword(owner, snapshot)
-            }
+        fun startKeywordDraft(
+            baseline: KeywordDraftSnapshot,
+            stored: KeywordDraftSnapshot?,
+        ) {
+            keyword = baseline
+            keywordBaseline = baseline
+            storedKeyword = stored
+            enableDraftSave()
+        }
+
+        /**
+         * 키워드 화면이 진입 판정 전에 부른다. 키워드 단계가 열린 채 남아 있으면 앞선 키워드 화면이 이탈 처리 없이 걷힌 것이다
+         * (외부 목적지로 이동, 로그아웃). 그 세션은 복원한 입력을 이미 꺼내 가 다시 들어온 화면이 빈 입력으로 열리고, 그 빈 입력의
+         * 저장이 저장본을 지운다. 떠난 것과 같이 남은 저장을 기다려 정리하고 진입 판정이 저장소에서 다시 읽게 한다.
+         */
+        suspend fun closeAbandonedKeywordStage() {
+            if (keyword != null) leaveFunnel()
+        }
+
+        /** 키워드 화면의 입력 미러. 키워드 단계가 아니면 버린다. */
+        fun updateKeyword(snapshot: KeywordDraftSnapshot) {
+            if (keyword == null || keyword == snapshot) return
+            keyword = snapshot
+            refreshDraftSave()
+        }
+
+        /** 진행 중인 임시 저장이 끝날 때까지 기다린다. 생성 요청 기록보다 키워드 저장이 늦게 끝나지 않게 생성 전에 합류한다. */
+        suspend fun awaitDraftSave() {
+            draftSaveJob?.join()
         }
 
         /**
@@ -587,8 +619,9 @@ class StorylineGenerationStore
         }
 
         /**
-         * 지금 상태를 임시 저장한다. 임시 저장 버튼과 백그라운드 전환이 부르는 유일한 저장 경로다. 서버 세션은 서버 초안에,
-         * 기기 안 세션은 진행 레코드에 쓴다. 실행은 퍼널 스코프가 담아 화면이 사라져도 쓰기가 끝난다.
+         * 지금 상태를 임시 저장한다. 모든 단계의 임시 저장 버튼과 백그라운드 전환이 부르는 유일한 저장 경로다. 키워드 입력은
+         * 세션의 저장 위치에, 생성 결과는 서버 세션이면 서버 초안에, 기기 안 세션이면 진행 레코드에 쓴다. 실행은 퍼널 스코프가
+         * 담아 화면이 사라져도 쓰기가 끝난다.
          *
          * 쓰는 중에 다시 부르면 건너뛰지 않고 앞 저장이 끝난 뒤 이어 보낸다. 서버 저장은 앞 응답의 버전을 다음 기준으로 써야
          * 해서 겹쳐 보내지 않는다. [notify]가 거짓인 백그라운드 저장은 실패와 충돌을 알리지 않는다.
@@ -602,26 +635,39 @@ class StorylineGenerationStore
             if (!draftSaveEnabled) return
             val previous = draftSaveJob?.takeIf { it.isActive }
             // 이미 같은 내용이 저장돼 있으면 쓰지 않고 성공으로 끝낸다. 누른 사람에게는 저장 토스트가 뜬다.
-            if (previous == null && draftPersisted) {
-                refreshDraftSave(DraftSaveStatus.SAVED)
-                scheduleSaveLockRelease()
+            if (previous == null && isDraftPersisted()) {
+                finishWithoutWrite()
                 return
             }
             val owner = draftId
+            // 응답을 기다리는 사이 회원이 바뀌어도 저장을 요청한 회원의 초안에만 쓴다.
             val member = pendingCreationStore.currentOwnerId()
             draftSaveJob =
                 funnelScope.launch {
                     previous?.join()
-                    if (draftPersisted) return@launch
+                    if (isDraftPersisted()) {
+                        if (keyword != null) finishWithoutWrite()
+                        return@launch
+                    }
                     val saved =
-                        if (session.onServer) {
-                            persistToServer(owner, notify, announceSaved)
+                        if (keyword != null || session.onServer) {
+                            persistAndReport(owner, member, notify, announceSaved)
                         } else {
                             persistLocal(owner, member)
                         }
                     if (saved) onSaved()
                 }
         }
+
+        /** 바뀐 것이 없어 쓰지 않고 저장으로 마친다. 키워드 단계는 지금 입력을 새 기준선으로 삼는다. */
+        private fun finishWithoutWrite() {
+            keyword?.let { keywordBaseline = it }
+            refreshDraftSave(DraftSaveStatus.SAVED)
+            scheduleSaveLockRelease()
+        }
+
+        /** 지금 내용이 그대로 저장돼 있는지. 키워드 단계는 저장소에 있는 입력과, 그 뒤 단계는 [draftPersisted]로 가른다. */
+        private fun isDraftPersisted(): Boolean = keyword?.let { it == storedKeyword } ?: draftPersisted
 
         /** 지금 상태를 저장하고 끝날 때까지 기다린다. 저장돼 있으면 참이다. 저장해야만 떠나는 이프 충전이 쓴다. */
         suspend fun saveDraftAndAwait(): Boolean {
@@ -725,35 +771,41 @@ class StorylineGenerationStore
         }
 
         private fun refreshDraftSave(status: DraftSaveStatus = mutableDraftSave.value.status) {
-            val hasUnsavedChanges = draftSaveEnabled && !progress.hasSameContentAs(savedProgress)
+            val keywordEdited = keyword?.let { it != keywordBaseline }
             mutableDraftSave.value =
                 DraftSaveUiState(
                     status = status,
                     // 진행 중 요청이 초안을 쥐고 있거나 이미 같은 내용이 디스크에 있으면 잠근다.
                     // 활성 탭까지 따지는 [draftPersisted] 를 쓴다 — 탭을 옮겼으면 저장할 것이 있다.
-                    canSave = draftSaveEnabled && lastResult != null && !draftPersisted,
-                    hasUnsavedChanges = hasUnsavedChanges,
+                    // 키워드 입력은 모두 지운 변경도 저장 대상이다. 그래야 남아 있는 저장본이 함께 사라진다.
+                    canSave = draftSaveEnabled && (keywordEdited ?: (lastResult != null && !draftPersisted)),
+                    hasUnsavedChanges =
+                        draftSaveEnabled && (keywordEdited ?: !progress.hasSameContentAs(savedProgress)),
                     conflictVersion = conflictVersion,
                 )
         }
 
-        private suspend fun persistToServer(
+        /** 사용자 저장을 쓰고 결과를 버튼 상태와 안내로 알린다. 키워드 입력은 세션의 저장 위치에, 생성 결과는 서버 초안에 쓴다. */
+        private suspend fun persistAndReport(
             owner: String?,
+            member: String?,
             notify: Boolean,
             announceSaved: Boolean,
         ): Boolean {
-            val record = currentRecord() ?: return false
+            val keywordSnapshot = keyword
+            val story = if (keywordSnapshot == null) currentRecord() ?: return false else null
             val recordProgress = progress
             saveLockJob?.cancel()
             refreshDraftSave(DraftSaveStatus.SAVING)
-            val result =
-                persistenceMutex.withLock {
-                    // 대기하는 사이 요청 단계가 초안을 가져갔으면 저장하지 않는다.
-                    if (!draftSaveEnabled || owner == null) null else session.saveStory(owner, record)
-                }
+            val result = persistenceMutex.withLock { writeDraft(owner, member, keywordSnapshot, story) }
             if (result is StoryDraftSave.Saved) {
-                savedProgress = recordProgress
-                draftPersisted = recordProgress == progress
+                if (keywordSnapshot != null) {
+                    storedKeyword = keywordSnapshot
+                    keywordBaseline = keywordSnapshot
+                } else {
+                    savedProgress = recordProgress
+                    draftPersisted = recordProgress == progress
+                }
                 refreshDraftSave(DraftSaveStatus.SAVED)
                 scheduleSaveLockRelease()
                 if (announceSaved) messages.trySend(DraftSaveMessage.SAVED)
@@ -765,6 +817,23 @@ class StorylineGenerationStore
             if (notify) result?.failureMessage()?.let(messages::trySend)
             return false
         }
+
+        /** 쓰지 않았으면 null 이다. */
+        private suspend fun writeDraft(
+            owner: String?,
+            member: String?,
+            keywordSnapshot: KeywordDraftSnapshot?,
+            story: PendingStoryCreation.Draft?,
+        ): StoryDraftSave? =
+            when {
+                // 대기하는 사이 요청 단계가 초안을 가져갔으면 저장하지 않는다.
+                !draftSaveEnabled || owner == null -> null
+                // 기다리는 사이 로그인한 회원이 바뀌었으면 다른 회원의 초안이 되지 않게 쓰지 않는다.
+                member != pendingCreationStore.currentOwnerId() -> null
+                keywordSnapshot != null -> session.saveKeyword(owner, keywordSnapshot, member)
+                story != null -> session.saveStory(owner, story)
+                else -> null
+            }
 
         /** 진행 레코드에 [member]의 초안으로 쓴다. 기기 안 세션의 저장과 두 세션의 생성 결과 보관이 쓴다. */
         private suspend fun persistLocal(
@@ -851,6 +920,8 @@ class StorylineGenerationStore
             clearGeneration()
             mutableState.value = StorylineGenerationState.Idle
             session.reset()
+            // 떠난 세션의 저장 안내가 다음 퍼널 화면에 뜨지 않게 아직 받지 않은 안내를 버린다.
+            while (messages.tryReceive().isSuccess) Unit
         }
 
         /** 생성과 그 뒤의 편집을 메모리에서 비운다. 세션의 저장 위치는 건드리지 않는다. */
@@ -863,6 +934,9 @@ class StorylineGenerationStore
             lastResultCommand = null
             lastCompletionCommand = null
             rejectedKeyword = null
+            keyword = null
+            keywordBaseline = null
+            storedKeyword = null
             progress = CreationProgress()
             savedProgress = CreationProgress()
             draftPersisted = false
