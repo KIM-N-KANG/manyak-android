@@ -62,7 +62,20 @@ class CreditChargeViewModelTest {
         }
 
     @Test
-    fun `출석 결과를 한 번씩 알린다`() =
+    fun `이미 출석했다는 응답에도 프로필을 다시 읽는다`() =
+        runTest {
+            val fixture =
+                fixture(attendance = DomainResult.Success(AttendanceResult(rewarded = false, amount = null)))
+
+            fixture.viewModel.onIntent(CreditChargeIntent.ClaimAttendance)
+            advanceUntilIdle()
+
+            assertEquals(1, fixture.profileRepository.refreshCount)
+            assertFalse(fixture.viewModel.uiState.value.isClaimingAttendance)
+        }
+
+    @Test
+    fun `출석 결과마다 맞는 효과를 보낸다`() =
         runTest {
             val cases =
                 listOf(
