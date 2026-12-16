@@ -41,7 +41,7 @@
 | 시트, 창, 팝업 | `ManyakBottomSheet`, `ManyakOptionsSheet`, `ManyakOptionItem`, `ManyakDialog`, `ManyakConfirmDialog`, `ManyakDestructiveDialog`, `ManyakPopup`, `CreateTutorialDialog` |
 | 셸 | `ManyakBrandHeader`, `ManyakSectionHeader`, `ManyakDetailHeader`, `ManyakNavigationBar`, `ManyakNavigationItem`, `ManyakPullToRefreshBox`, `SystemBarIconRequests`, `BusinessInfoFooter`(홈과 마이 하단 사업자 정보) |
 | 스토리 표시 | `StoryCover`, `StoryCoverBadge`, `StoryThumbnail`, `StoryBadgeScale`, `StoryGenreBadge`, `StoryGenreBadges`, `MetaChip`, `Modifier.coverBackdrop`, `CharacterImage`, `FullscreenImageViewer` |
-| 상태와 목록 | `ManyakProgressIndicator`, `rememberDelayedProgressVisibility`, `SkeletonPlaceholder`, `SkeletonSizedBy`, `SkeletonTextLine`, `SkeletonTextLines`, `LoadFailedContent`, `LoadMoreFooter`, `ScrollEdgeFade`, `LazyListLayoutInfo.remainingForwardScrollPx`, `CyclingPhrases`, `rememberTextShimmerBrush` |
+| 상태와 목록 | `ManyakProgressIndicator`, `rememberDelayedProgressVisibility`, `SkeletonPlaceholder`, `SkeletonSizedBy`, `SkeletonTextLine`, `SkeletonTextLines`, `rememberSkeletonPulse`, `LoadFailedContent`, `LoadMoreFooter`, `LoadMoreWhenListEnds`, `LoadMoreWhenGridEnds`, `ScrollEdgeFade`, `LazyListLayoutInfo.remainingForwardScrollPx`, `CyclingPhrases`, `rememberTextShimmerBrush` |
 | 배치와 모션 | `withRowListMargins`, `RowRevealTransition`, `Modifier.swipeBetweenTabs` |
 | 그림 | `ManyakLogo`, `DrawScope.drawManyakMascot` |
 
@@ -267,7 +267,7 @@
 
 ### 버튼
 
-- **주 버튼**: 배경 `colors.brand`, 글자 `colors.textInverse`와 `typography.labelLarge`, 모서리 `shapes.control`, 여백 세로 `spacing.compact`와 가로 `spacing.component`. 눌림은 배경만 `colors.backgroundBrandBold`. M3 슬롯 파생(primary = `backgroundBrandBold`)은 안전망이므로 기본 `Button` 색에 기대지 말고 색을 명시합니다. 공용 컴포저블은 `ManyakPrimaryButton`입니다. 비활성은 `colors.backgroundDisabled` + `colors.textDisabled`이고, 진행 중(`loading`)에는 탭을 막되 brand 채움을 유지한 채 라벨 자리를 남기고 `sizes.icon` 스피너를 겹칩니다. 높이와 폭은 자리마다 달라 호출부가 정합니다(시트 하단은 전체 폭에 최소 `sizes.control`).
+- **주 버튼**: 배경 `colors.brand`, 글자 `colors.textInverse`와 `typography.labelLarge`, 모서리 `shapes.control`, 여백 세로 `spacing.compact`와 가로 `spacing.component`. 눌림은 배경만 `colors.backgroundBrandBold`. M3 슬롯 파생(primary = `backgroundBrandBold`)은 안전망이므로 기본 `Button` 색에 기대지 말고 색을 명시합니다. 공용 컴포저블은 `ManyakPrimaryButton`이고, 여백과 눌림 배경은 위 값 대신 M3 `Button` 기본값을 씁니다. 비활성은 `colors.backgroundDisabled` + `colors.textDisabled`이고, 진행 중(`loading`)에는 탭을 막되 brand 채움을 유지한 채 라벨 자리를 남기고 `sizes.icon` 스피너를 겹칩니다. 높이와 폭은 자리마다 달라 호출부가 정합니다(시트 하단은 전체 폭에 최소 `sizes.control`).
 - **파괴 버튼**: 탈퇴와 삭제. 같은 모양에 배경만 `colors.backgroundDangerBold`, 눌림 `colors.backgroundDangerBoldPressed`.
 - **중립 버튼**(`ManyakNeutralButton`): 보조 동작. 배경 `colors.backgroundNeutral`, 글자 `colors.text`, `colors.border` 1dp 경계, 눌림 `colors.backgroundNeutralPressed`. 기본 여백은 M3 버튼과 같고, `compact = true`면 `sizes.controlCompact` 높이와 `spacing.controlHorizontal` 좌우 여백입니다. 퍼널의 이전과 다시 만들기, **조회 실패 자리의 다시 시도**가 씁니다. 실패로 멈춘 자리에 브랜드 색 버튼을 두면 새로 시작하라는 권유처럼 읽힙니다.
 - **글자 버튼**(`ManyakTextButton`): 다이얼로그와 시트의 닫기, 배너의 보조 동작, 인라인 재시도. 배경 없음, `typography.labelLarge`, 색은 자리가 정합니다(닫기 `colors.textSubtle`, 진입과 재시도 브랜드 색). 모서리는 `shapes.control`입니다. M3 `TextButton` 기본은 알약이라 리플이 채움 버튼과 다른 모양으로 돕니다. 제출 중에는 비활성 `colors.textDisabled`입니다.
@@ -388,7 +388,7 @@
 - **폰트**: 번들 원본이 약 9MB입니다. 줄여야 하면 Pretendard 공식 subset 빌드로 바꿉니다.
 - **웹과 값 비교**: 생성기가 저장소 밖에 있고 웹은 자체 CSS 변수를 써서 두 클라이언트의 값이 갈리는지 사람이 확인해야 합니다. 다크 보조 글자 두 단계(`textSubtlest`, `textDisabled`)는 앱이 웹보다 밝습니다.
 - **모션**: 눌림은 색 변화로만 정의되어 있고 골격 맥동 같은 나머지 모션은 그 컴포넌트에 있습니다. 여러 곳이 같은 시간을 쓰게 되면 `motion`에 단계를 더합니다.
-- **주 버튼**: `ManyakPrimaryButton`과 모습이 달라 각자 조립하는 brand 버튼이 남아 있습니다. 진행 중에도 비활성 색으로 바뀌는 마이 `MyPrimaryButton`, 제작 퍼널 `FunnelPrimaryButton`, 업데이트 안내, 이프 충전 탭, 비활성 색을 지정하지 않아 M3 기본 회색으로 비활성되는 약관 동의 재시도 버튼, 여백이 다른 채팅 시작 버튼, 위험 색과 진행 중 설명을 함께 쓰는 확인 다이얼로그, 로그아웃 중에도 스피너 없이 brand를 유지하는 약관 동의 제출 버튼입니다. 진행 중 색과 여백을 하나로 정하면 함께 옮깁니다.
+- **주 버튼**: `ManyakPrimaryButton`과 모습이 달라 각자 조립하는 brand 버튼이 남아 있습니다. 진행 중에도 비활성 색으로 바뀌는 마이 `MyPrimaryButton`, 제작 퍼널 `FunnelPrimaryButton`, 업데이트 안내, 이프 충전 탭, 비활성 색을 지정하지 않아 M3 기본 회색으로 비활성되는 약관 동의 재시도 버튼, 여백이 다른 채팅 시작 버튼과 이프 잔액 카드의 충전 버튼, 위험 색과 진행 중 설명을 함께 쓰는 확인 다이얼로그, 로그아웃 중에도 스피너 없이 brand를 유지하는 약관 동의 제출 버튼입니다. 진행 중 색과 여백을 하나로 정하면 함께 옮깁니다.
 
 ## 갱신 지침
 
