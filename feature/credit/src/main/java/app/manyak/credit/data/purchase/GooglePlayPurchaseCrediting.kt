@@ -60,7 +60,7 @@ class GooglePlayPurchaseCrediting
         /** 이 실행의 결제로 받아 첫 적립 결과를 아직 내지 않은 구매. 그 결과만 결제의 끝 이벤트가 된다. */
         private val purchasedHere = ConcurrentHashMap.newKeySet<String>()
 
-        /** 이 실행에서 적립된 구매. Google Play 조회에 잠시 남아 다시 보내도 완료 이벤트는 한 번이다. */
+        /** 이 실행에서 적립된 구매. Google Play 조회에 잠시 남아 다시 보내도 완료 안내와 이벤트는 한 번이다. */
         private val credited = ConcurrentHashMap.newKeySet<String>()
 
         /** 결제 대기로 끝난 구매. 승인되어 오면 그사이 연 같은 상품의 결제와 헷갈리지 않게 재전송으로 센다. */
@@ -201,36 +201,47 @@ class GooglePlayPurchaseCrediting
         /**
          * 응답을 받을 때까지 간격을 늘려 가며 다시 보낸다. 끝까지 받지 못하면 멈추고 다음 재전송
          * 시점(포그라운드 복귀, 앱 시작)에 다시 보낸다.
+         *
+         * 화면 안내는 이번 결제의 구매와 처음 적립된 구매에만 낸다. 사용자가 지금 결제하지 않은 재전송의
+         * 실패나 같은 구매의 두 번째 적립을 결제 결과처럼 알리지 않는다.
          */
         private suspend fun sendUntilSettled(purchase: StorePurchase): CreditResult {
+            val token = purchase.purchaseToken
             var backoff = INITIAL_BACKOFF
+            var confirmingShown = false
             repeat(MAX_ATTEMPTS) { round ->
-                val result = repository.creditGooglePlayPurchase(purchase.productId, purchase.purchaseToken)
+                val result = repository.creditGooglePlayPurchase(purchase.productId, token)
                 val error =
                     when (result) {
                         is DomainResult.Success -> {
-                            outcomeFlow.emit(PurchaseOutcome.Credited(purchase.productId))
+                            val first = credited.add(token)
+                            if (first) outcomeFlow.emit(PurchaseOutcome.Credited(purchase.productId))
                             profileRepository.refresh()
-                            return CreditResult.CREDITED
+                            return if (first) CreditResult.CREDITED else CreditResult.CREDITED_AGAIN
                         }
 
                         is DomainResult.Failure -> result.error
                     }
+                val fromPurchase = token in purchasedHere
                 when (error.settlement()) {
                     Settlement.REJECTED -> {
-                        rejected.add(purchase.purchaseToken)
-                        outcomeFlow.emit(PurchaseOutcome.Rejected)
+                        rejected.add(token)
+                        if (fromPurchase) outcomeFlow.emit(PurchaseOutcome.Rejected)
                         return CreditResult.REJECTED
                     }
 
                     // 세션 종료 흐름이 맡는다. 다음 회원 세션에서 다시 보낸다.
                     Settlement.STOP -> {
-                        outcomeFlow.emit(PurchaseOutcome.Failed)
+                        if (fromPurchase) outcomeFlow.emit(PurchaseOutcome.Failed)
                         return CreditResult.SESSION_ENDING
                     }
 
                     Settlement.RETRY -> {
-                        if (round == 0) outcomeFlow.emit(PurchaseOutcome.Confirming)
+                        // 재전송이 먼저 보내던 구매가 결제 결과로 오면 그 뒤 첫 실패에서 알려야 결제 잠금이 풀린다.
+                        if (fromPurchase && !confirmingShown) {
+                            confirmingShown = true
+                            outcomeFlow.emit(PurchaseOutcome.Confirming)
+                        }
                         if (round < MAX_ATTEMPTS - 1) {
                             delay(backoff)
                             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
@@ -251,10 +262,10 @@ class GooglePlayPurchaseCrediting
                 when (result) {
                     CreditResult.CREDITED -> {
                         val source = if (fromPurchase) CreditPurchaseSource.PURCHASE else CreditPurchaseSource.RESEND
-                        AnalyticsEvent
-                            .CreditPurchaseSucceeded(purchase.productId, source)
-                            .takeIf { credited.add(purchase.purchaseToken) }
+                        AnalyticsEvent.CreditPurchaseSucceeded(purchase.productId, source)
                     }
+
+                    CreditResult.CREDITED_AGAIN -> null
 
                     CreditResult.REJECTED ->
                         AnalyticsEvent
@@ -277,7 +288,7 @@ class GooglePlayPurchaseCrediting
             val accountId: String,
         )
 
-        private enum class CreditResult { CREDITED, REJECTED, UNCONFIRMED, SESSION_ENDING }
+        private enum class CreditResult { CREDITED, CREDITED_AGAIN, REJECTED, UNCONFIRMED, SESSION_ENDING }
 
         private enum class Settlement { RETRY, REJECTED, STOP }
 
