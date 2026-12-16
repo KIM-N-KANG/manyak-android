@@ -15,6 +15,8 @@ import app.manyak.credit.entity.PurchaseOutcome
 import app.manyak.credit.entity.StorePurchase
 import app.manyak.credit.entity.StorePurchaseResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +24,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -52,15 +57,17 @@ class GooglePlayPurchaseCrediting
 
         override val outcomes: Flow<PurchaseOutcome> = outcomeFlow.asSharedFlow()
 
-        private val inFlight = ConcurrentHashMap.newKeySet<String>()
+        /**
+         * 보내는 중인 구매. 결제 결과가 보내던 구매에 합류하는 일과 전송이 끝나 빠지는 일을 [sendingLock] 안에서만
+         * 하므로, 합류는 끝나기 전이라 보내던 쪽이 안내하거나 끝난 뒤라 새 전송이 안내한다.
+         */
+        private val sending = mutableMapOf<String, Sending>()
+        private val sendingLock = Mutex()
 
         /** 결과를 기다리는 결제. 결제 결과가 오면 비운다. */
         private val attempt = AtomicReference<Attempt?>(null)
 
-        /** 이 실행의 결제로 받아 첫 적립 결과를 아직 내지 않은 구매. 그 결과만 결제의 끝 이벤트가 된다. */
-        private val purchasedHere = ConcurrentHashMap.newKeySet<String>()
-
-        /** 이 실행에서 적립된 구매. Google Play 조회에 잠시 남아 다시 보내도 완료 이벤트는 한 번이다. */
+        /** 이 실행에서 적립된 구매. Google Play 조회에 잠시 남아 다시 보내도 완료 안내와 이벤트는 한 번이다. */
         private val credited = ConcurrentHashMap.newKeySet<String>()
 
         /** 결제 대기로 끝난 구매. 승인되어 오면 그사이 연 같은 상품의 결제와 헷갈리지 않게 재전송으로 센다. */
@@ -111,10 +118,7 @@ class GooglePlayPurchaseCrediting
                     }
                     sendable.forEach { purchase ->
                         // 결제 대기였다가 승인된 구매처럼 기다리던 결제가 없으면 재전송으로 센다.
-                        if (takeAttempt(accountId, purchase) != null) {
-                            purchasedHere.add(purchase.purchaseToken)
-                        }
-                        send(purchase)
+                        send(purchase, fromPurchase = takeAttempt(accountId, purchase) != null)
                     }
                 }
 
@@ -185,15 +189,33 @@ class GooglePlayPurchaseCrediting
             (this.accountId == null || this.accountId == accountId) && !rejected.contains(purchaseToken)
 
         /** 같은 구매를 이미 보내는 중이면 그쪽이 결과와 이벤트를 낸다. */
-        private fun CoroutineScope.send(purchase: StorePurchase) {
-            if (!inFlight.add(purchase.purchaseToken)) return
-            launch {
+        private suspend fun CoroutineScope.send(
+            purchase: StorePurchase,
+            fromPurchase: Boolean = false,
+        ) {
+            val token = purchase.purchaseToken
+            val state =
+                sendingLock.withLock {
+                    val current = sending[token]
+                    if (current == null) return@withLock Sending(fromPurchase).also { sending[token] = it }
+                    if (fromPurchase) {
+                        current.fromPurchase = true
+                        // 다시 보내려고 기다리는 중이면 다음 실패까지 기다리지 않고 알려 결제 잠금을 푼다.
+                        // 이미 적립을 알린 구매에는 확인 중을 내지 않는다.
+                        if (current.retrying && token !in credited && current.confirmOnce()) {
+                            outcomeFlow.emit(PurchaseOutcome.Confirming)
+                        }
+                    }
+                    null
+                } ?: return
+            // 시작 전에 취소되면 finally가 돌지 않아 보내는 중으로 남으므로 바로 시작한다.
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                var result: CreditResult? = null
                 try {
-                    report(purchase, sendUntilSettled(purchase))
+                    result = sendUntilSettled(purchase, state)
                 } finally {
-                    inFlight.remove(purchase.purchaseToken)
                     // 회원이 바뀌어 멈춘 결제는 끝 이벤트가 없고, 원래 회원이 돌아와 적립되면 재전송이다.
-                    purchasedHere.remove(purchase.purchaseToken)
+                    withContext(NonCancellable) { finish(purchase, state, result) }
                 }
             }
         }
@@ -201,36 +223,48 @@ class GooglePlayPurchaseCrediting
         /**
          * 응답을 받을 때까지 간격을 늘려 가며 다시 보낸다. 끝까지 받지 못하면 멈추고 다음 재전송
          * 시점(포그라운드 복귀, 앱 시작)에 다시 보낸다.
+         *
+         * 화면 안내는 이번 결제의 구매와 처음 적립된 구매에만 낸다. 사용자가 지금 결제하지 않은 재전송의
+         * 실패나 같은 구매의 두 번째 적립을 결제 결과처럼 알리지 않는다.
          */
-        private suspend fun sendUntilSettled(purchase: StorePurchase): CreditResult {
+        private suspend fun sendUntilSettled(
+            purchase: StorePurchase,
+            state: Sending,
+        ): CreditResult {
+            val token = purchase.purchaseToken
             var backoff = INITIAL_BACKOFF
             repeat(MAX_ATTEMPTS) { round ->
-                val result = repository.creditGooglePlayPurchase(purchase.productId, purchase.purchaseToken)
+                val result = repository.creditGooglePlayPurchase(purchase.productId, token)
                 val error =
                     when (result) {
                         is DomainResult.Success -> {
-                            outcomeFlow.emit(PurchaseOutcome.Credited(purchase.productId))
+                            // 합류한 결제가 확인 중을 적립 완료 뒤에 받지 않게 같은 잠금에서 정한다.
+                            val first =
+                                sendingLock.withLock {
+                                    credited.add(token).also { first ->
+                                        if (first) outcomeFlow.emit(PurchaseOutcome.Credited(purchase.productId))
+                                    }
+                                }
                             profileRepository.refresh()
-                            return CreditResult.CREDITED
+                            return if (first) CreditResult.CREDITED else CreditResult.CREDITED_AGAIN
                         }
 
                         is DomainResult.Failure -> result.error
                     }
                 when (error.settlement()) {
                     Settlement.REJECTED -> {
-                        rejected.add(purchase.purchaseToken)
-                        outcomeFlow.emit(PurchaseOutcome.Rejected)
+                        rejected.add(token)
                         return CreditResult.REJECTED
                     }
 
                     // 세션 종료 흐름이 맡는다. 다음 회원 세션에서 다시 보낸다.
-                    Settlement.STOP -> {
-                        outcomeFlow.emit(PurchaseOutcome.Failed)
-                        return CreditResult.SESSION_ENDING
-                    }
+                    Settlement.STOP -> return CreditResult.SESSION_ENDING
 
                     Settlement.RETRY -> {
-                        if (round == 0) outcomeFlow.emit(PurchaseOutcome.Confirming)
+                        sendingLock.withLock {
+                            state.retrying = true
+                            if (state.fromPurchase && state.confirmOnce()) outcomeFlow.emit(PurchaseOutcome.Confirming)
+                        }
                         if (round < MAX_ATTEMPTS - 1) {
                             delay(backoff)
                             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
@@ -241,20 +275,37 @@ class GooglePlayPurchaseCrediting
             return CreditResult.UNCONFIRMED
         }
 
-        /** 적립 요청 하나가 끝난 결과를 분석 이벤트로 보낸다. 실패는 이 실행의 결제가 처음 보낸 적립에서만 보낸다. */
-        private fun report(
+        /**
+         * 보내는 중인 구매에서 빼고, 이 실행의 결제였으면 거절과 중단을 알린다. 끝난 적립은 분석 이벤트로
+         * 보내며 실패는 이 실행의 결제가 처음 보낸 적립에서만 보낸다. 취소돼 [result]가 없으면 아무것도 내지 않는다.
+         */
+        private suspend fun finish(
             purchase: StorePurchase,
-            result: CreditResult,
+            state: Sending,
+            result: CreditResult?,
         ) {
-            val fromPurchase = purchasedHere.remove(purchase.purchaseToken)
+            val fromPurchase =
+                sendingLock.withLock {
+                    sending.remove(purchase.purchaseToken)
+                    if (state.fromPurchase) {
+                        when (result) {
+                            CreditResult.REJECTED -> outcomeFlow.emit(PurchaseOutcome.Rejected)
+                            CreditResult.SESSION_ENDING -> outcomeFlow.emit(PurchaseOutcome.Failed)
+                            else -> Unit
+                        }
+                    }
+                    state.fromPurchase
+                }
             val event =
                 when (result) {
+                    null -> null
+
                     CreditResult.CREDITED -> {
                         val source = if (fromPurchase) CreditPurchaseSource.PURCHASE else CreditPurchaseSource.RESEND
-                        AnalyticsEvent
-                            .CreditPurchaseSucceeded(purchase.productId, source)
-                            .takeIf { credited.add(purchase.purchaseToken) }
+                        AnalyticsEvent.CreditPurchaseSucceeded(purchase.productId, source)
                     }
+
+                    CreditResult.CREDITED_AGAIN -> null
 
                     CreditResult.REJECTED ->
                         AnalyticsEvent
@@ -277,7 +328,21 @@ class GooglePlayPurchaseCrediting
             val accountId: String,
         )
 
-        private enum class CreditResult { CREDITED, REJECTED, UNCONFIRMED, SESSION_ENDING }
+        /** 보내는 중인 구매 하나. [sendingLock] 안에서만 읽고 바꾼다. */
+        private class Sending(
+            /** 이 실행의 결제로 받아 결제 결과를 기다린다. 그 결과만 결제의 끝 이벤트가 된다. */
+            var fromPurchase: Boolean,
+        ) {
+            /** 응답을 받지 못해 다시 보내는 중이다. */
+            var retrying = false
+
+            private var confirmed = false
+
+            /** 결제에 확인 중을 한 번만 알리도록 처음 부를 때만 true다. */
+            fun confirmOnce(): Boolean = !confirmed.also { confirmed = true }
+        }
+
+        private enum class CreditResult { CREDITED, CREDITED_AGAIN, REJECTED, UNCONFIRMED, SESSION_ENDING }
 
         private enum class Settlement { RETRY, REJECTED, STOP }
 

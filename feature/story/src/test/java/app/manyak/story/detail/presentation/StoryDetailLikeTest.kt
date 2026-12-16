@@ -92,7 +92,7 @@ class StoryDetailLikeTest {
         }
 
     @Test
-    fun `좋아요는 진행 중 재조회를 취소한다`() =
+    fun `좋아요는 진행 중 재조회를 취소하고 끝난 뒤 다시 읽는다`() =
         runTest(dispatcher) {
             val repository = FakeStoryRepository()
             repository.queuedDetailResults += DomainResult.Success(sampleStoryDetail(isOwner = false))
@@ -125,6 +125,8 @@ class StoryDetailLikeTest {
             )
             likeGate.complete(Unit)
             advanceUntilIdle()
+            // 좋아요가 취소한 재조회는 좋아요가 끝난 뒤 한 번 더 읽는다.
+            assertEquals(3, repository.storyDetailCallCount)
         }
 
     @Test

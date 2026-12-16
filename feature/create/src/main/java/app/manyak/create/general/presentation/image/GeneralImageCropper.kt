@@ -3,6 +3,8 @@ package app.manyak.create.general.presentation.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -130,7 +132,14 @@ internal object GeneralImageCropper {
     ): String {
         val directory = File(context.cacheDir, "general-story-images").apply { mkdirs() }
         val output = File.createTempFile("crop-", ".jpg", directory)
-        val encoded = output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        // JPEG는 알파를 담지 못해 투명한 곳이 검게 저장되므로 흰 배경에 합성해 저장한다.
+        val opaque = if (bitmap.hasAlpha()) bitmap.onWhite() else bitmap
+        val encoded =
+            try {
+                output.outputStream().use { opaque.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            } finally {
+                if (opaque !== bitmap) opaque.recycle()
+            }
         if (!encoded) {
             output.delete()
             throw IOException("image_unreadable")
@@ -141,6 +150,14 @@ internal object GeneralImageCropper {
         }
         return output.absolutePath
     }
+
+    private fun Bitmap.onWhite(): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { opaque ->
+            Canvas(opaque).apply {
+                drawColor(Color.WHITE)
+                drawBitmap(this@onWhite, 0f, 0f, null)
+            }
+        }
 
     @Suppress("MagicNumber")
     private fun orientationMatrix(orientation: Int): Matrix =

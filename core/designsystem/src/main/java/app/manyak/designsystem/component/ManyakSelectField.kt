@@ -200,7 +200,7 @@ private fun SelectMenuItem(
                 .heightIn(min = ManyakTheme.sizes.input)
                 .clip(ManyakTheme.shapes.menuItem)
                 .background(
-                    if (selected) ManyakTheme.colors.backgroundNeutral else ManyakTheme.colors.surfaceRaised,
+                    if (selected) ManyakTheme.colors.backgroundNeutralRaised else ManyakTheme.colors.surfaceRaised,
                 ).selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .padding(
                     horizontal = ManyakTheme.spacing.controlHorizontal,

@@ -65,7 +65,8 @@ class GooglePlayPurchaseCreditingTest {
             runCurrent()
 
             assertEquals(listOf("t1"), fixture.repository.creditedTokens)
-            assertEquals(listOf(PurchaseOutcome.Rejected), fixture.outcomes)
+            // 사용자가 지금 결제하지 않은 재전송이라 화면에 거절을 알리지 않는다.
+            assertTrue(fixture.outcomes.isEmpty())
             assertTrue(fixture.rejected.contains("t1"))
         }
 
@@ -78,6 +79,39 @@ class GooglePlayPurchaseCreditingTest {
 
             fixture.serve(this)
             advanceTimeBy(2_001)
+            advanceTimeBy(4_001)
+
+            assertEquals(listOf("t1", "t1", "t1"), fixture.repository.creditedTokens)
+            assertEquals(listOf(PurchaseOutcome.Credited("credit_1000")), fixture.outcomes)
+        }
+
+    @Test
+    fun `결제 직후 적립이 늦어지면 첫 실패에서 바로 확인 중을 알린다`() =
+        runTest {
+            val fixture = fixture()
+            fixture.repository.creditResults += DomainResult.Failure(DomainError.Network)
+            fixture.serve(this)
+
+            fixture.launch("credit_1000")
+            fixture.billing.results.emit(StorePurchaseResult.Purchased(listOf(purchase("t1"))))
+            runCurrent()
+
+            assertEquals(listOf(PurchaseOutcome.Confirming), fixture.outcomes)
+        }
+
+    @Test
+    fun `재전송이 다시 보내려고 기다리는 구매가 이 실행의 결제로 오면 바로 확인 중을 한 번 알린다`() =
+        runTest {
+            val fixture = fixture(purchased = listOf(purchase("t1")))
+            repeat(2) { fixture.repository.creditResults += DomainResult.Failure(DomainError.Network) }
+            fixture.serve(this)
+
+            fixture.launch("credit_1000")
+            fixture.billing.results.emit(StorePurchaseResult.Purchased(listOf(purchase("t1"))))
+            runCurrent()
+            assertEquals(listOf(PurchaseOutcome.Confirming), fixture.outcomes)
+            advanceTimeBy(2_001)
+            assertEquals(listOf(PurchaseOutcome.Confirming), fixture.outcomes)
             advanceTimeBy(4_001)
 
             assertEquals(listOf("t1", "t1", "t1"), fixture.repository.creditedTokens)
@@ -169,7 +203,7 @@ class GooglePlayPurchaseCreditingTest {
             advanceTimeBy(60_000)
 
             assertEquals(listOf("t1"), fixture.repository.creditedTokens)
-            assertEquals(listOf(PurchaseOutcome.Failed), fixture.outcomes)
+            assertTrue(fixture.outcomes.isEmpty())
             assertTrue(!fixture.rejected.contains("t1"))
         }
 
@@ -348,6 +382,7 @@ class GooglePlayPurchaseCreditingTest {
             fixture.billing.results.emit(StorePurchaseResult.Purchased(listOf(purchase("t1"))))
             runCurrent()
 
+            assertEquals(listOf(PurchaseOutcome.Rejected), fixture.outcomes)
             assertEquals(
                 listOf(
                     AnalyticsEvent.CreditPurchaseRequested("credit_1000"),
@@ -409,6 +444,8 @@ class GooglePlayPurchaseCreditingTest {
             runCurrent()
 
             assertEquals(listOf("t1", "t1"), fixture.repository.creditedTokens)
+            assertEquals(listOf(PurchaseOutcome.Credited("credit_1000")), fixture.outcomes)
+            assertEquals(2, fixture.profile.refreshCount)
             assertEquals(
                 listOf(AnalyticsEvent.CreditPurchaseSucceeded("credit_1000", CreditPurchaseSource.RESEND)),
                 fixture.events,
@@ -495,6 +532,7 @@ class GooglePlayPurchaseCreditingTest {
             fixture.billing.results.emit(StorePurchaseResult.Purchased(listOf(purchase("t1"))))
             runCurrent()
 
+            assertEquals(listOf(PurchaseOutcome.Failed), fixture.outcomes)
             assertEquals(listOf(AnalyticsEvent.CreditPurchaseRequested("credit_1000")), fixture.events)
         }
 
