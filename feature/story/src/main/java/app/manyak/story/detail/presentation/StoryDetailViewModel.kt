@@ -355,9 +355,8 @@ class StoryDetailViewModel
             state: StoryDetailUiState,
         ) {
             val story = state.story ?: return
+            if (!story.containsImage(imageUrl) || !isAllowedCharacterImageUrl(imageUrl)) return
             val isCharacter = story.characters.any { it.imageUrl == imageUrl }
-            val inSituation = story.startSettings.any { imageUrl in it.startSituation }
-            if (!(isCharacter || inSituation) || !isAllowedCharacterImageUrl(imageUrl)) return
             // 상황 설명 속 장면 이미지는 인물 이미지 클릭으로 세지 않는다.
             if (isCharacter) analytics.track(AnalyticsEvent.StoryDetailCharacterImageClicked(storyId))
             dispatchEvent(StoryDetailEvent.ImageViewerChanged(imageUrl))
@@ -443,8 +442,11 @@ class StoryDetailViewModel
             val story = state.story ?: return
             val liked = !story.isLiked
             val likeCount = (story.likeCount + if (liked) 1 else -1).coerceAtLeast(0)
-            // 진행 중인 재조회가 낙관적 상태나 복원한 값을 덮지 않게 한다.
-            loadJob?.cancel()
+            // 진행 중인 재조회가 낙관적 상태나 복원한 값을 덮지 않게 한다. 취소한 갱신은 좋아요가 끝난 뒤 다시 읽는다.
+            if (loadJob?.isActive == true) {
+                loadJob?.cancel()
+                reloadAfterCurrent = true
+            }
             dispatchEvent(StoryDetailEvent.Like(LikeChange.Updated(liked, likeCount)))
             likeJob =
                 viewModelScope.launch {
@@ -555,5 +557,8 @@ private const val HTTP_NOT_FOUND = 404
 
 private const val LIKE_COOLDOWN_MILLIS = 500L
 
+/** 뷰어로 열 수 있는 이미지. 여는 판정과 재조회 뒤 유지 판정이 같은 규칙을 써야 재조회가 뷰어를 닫지 않는다. */
 private fun StoryDetail.containsImage(url: String): Boolean =
-    url == thumbnailUrl || characters.any { it.imageUrl == url }
+    url == thumbnailUrl ||
+        characters.any { it.imageUrl == url } ||
+        startSettings.any { url in it.startSituation }

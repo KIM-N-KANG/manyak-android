@@ -453,7 +453,7 @@ class StoryDetailViewModelTest {
         }
 
     @Test
-    fun `상황 설명의 장면 이미지는 인물 이미지 클릭으로 세지 않고 연다`() =
+    fun `상황 설명의 장면 이미지는 인물 이미지 클릭으로 세지 않고 열며 재조회 뒤에도 유지한다`() =
         runTest(dispatcher) {
             val url = "https://cdn.manyak.app/scenes/originals/s1/platform_1a2b3c4d.webp"
             val story =
@@ -462,6 +462,8 @@ class StoryDetailViewModelTest {
                 )
             val repository = FakeStoryRepository()
             repository.queuedDetailResults += DomainResult.Success(story)
+            repository.queuedDetailResults += DomainResult.Success(story)
+            repository.queuedDetailResults += DomainResult.Success(sampleStoryDetail())
             val events = mutableListOf<AnalyticsEvent>()
             val viewModel =
                 StoryDetailViewModel(
@@ -485,6 +487,15 @@ class StoryDetailViewModelTest {
 
             assertEquals(url, viewModel.uiState.value.imageViewerUrl)
             assertTrue(events.none { it is AnalyticsEvent.StoryDetailCharacterImageClicked })
+
+            // 회전이나 복귀의 재조회 뒤에도 장면이 남아 있으면 뷰어를 유지한다.
+            viewModel.onIntent(StoryDetailIntent.ScreenShown)
+            advanceUntilIdle()
+            assertEquals(url, viewModel.uiState.value.imageViewerUrl)
+
+            viewModel.onIntent(StoryDetailIntent.ScreenShown)
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.imageViewerUrl)
         }
 
     @Test
