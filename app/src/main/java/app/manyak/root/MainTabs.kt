@@ -25,10 +25,28 @@ import androidx.navigation3.ui.NavDisplay
 import app.manyak.chat.list.presentation.ChatListScreen
 import app.manyak.common.entity.story.CreationResumePoint
 import app.manyak.core.navigation.ChatListRoute
+import app.manyak.core.navigation.ChatRoomRoute
+import app.manyak.core.navigation.CreateMethodRoute
 import app.manyak.core.navigation.ExploreRoute
+import app.manyak.core.navigation.GeneralSubmissionRoute
 import app.manyak.core.navigation.HomeRoute
+import app.manyak.core.navigation.LegalDocument
+import app.manyak.core.navigation.LegalRoute
+import app.manyak.core.navigation.MyCreditChargeRoute
+import app.manyak.core.navigation.MyFeedbackRoute
+import app.manyak.core.navigation.MyInviteRoute
+import app.manyak.core.navigation.MyOpenSourceLicenseRoute
+import app.manyak.core.navigation.MyPersonasRoute
 import app.manyak.core.navigation.MyRoute
+import app.manyak.core.navigation.NoticeListRoute
+import app.manyak.core.navigation.NotificationInboxRoute
+import app.manyak.core.navigation.NotificationSettingsRoute
+import app.manyak.core.navigation.ProfileEditRoute
+import app.manyak.core.navigation.StoryDetailRoute
+import app.manyak.core.navigation.StoryEditRoute
+import app.manyak.core.navigation.StorySearchRoute
 import app.manyak.core.navigation.StudioRoute
+import app.manyak.core.navigation.WithdrawalRoute
 import app.manyak.designsystem.component.ManyakBrandHeader
 import app.manyak.designsystem.component.ManyakNavigationBar
 import app.manyak.designsystem.component.ManyakNavigationItem
@@ -52,30 +70,13 @@ import app.manyak.studio.presentation.StudioScreen
  * 이력에 쌓이지 않는다.
  */
 @Composable
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun MainTabsScreen(
     selectedTab: MainTab,
     studioRefreshRequest: Int,
     onSelectTab: (MainTab) -> Unit,
-    onOpenStory: (String) -> Unit,
-    onOpenChat: (String) -> Unit,
-    onCreateStory: () -> Unit,
-    onEditStory: (String) -> Unit,
-    onEditSubmission: (String) -> Unit,
+    onNavigate: (NavKey) -> Unit,
     onResumeCreation: (draftId: String, CreationResumePoint, onServer: Boolean) -> Unit,
-    onOpenInvite: () -> Unit,
-    onOpenTerms: () -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
-    onOpenFeedback: () -> Unit,
-    onOpenOpenSourceLicense: () -> Unit,
-    onOpenWithdrawal: () -> Unit,
-    onOpenCreditCharge: () -> Unit,
-    onOpenPersonas: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onOpenNotices: () -> Unit,
-    onOpenNotifications: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onOpenProfileEdit: () -> Unit,
     modifier: Modifier = Modifier,
     noticeUnreadViewModel: NoticeUnreadViewModel = hiltViewModel(),
     notificationUnreadViewModel: NotificationUnreadViewModel = hiltViewModel(),
@@ -102,13 +103,16 @@ internal fun MainTabsScreen(
         // 마이 헤더에는 알림함 진입점을 두지 않는다.
         topBar = {
             val notificationButton: @Composable RowScope.() -> Unit = {
-                NotificationHeaderButton(hasUnread = unreadNotifications.total > 0, onClick = onOpenNotifications)
+                NotificationHeaderButton(
+                    hasUnread = unreadNotifications.total > 0,
+                    onClick = { onNavigate(NotificationInboxRoute) },
+                )
             }
             when (selectedTab) {
                 MainTab.HOME -> ManyakBrandHeader(actions = notificationButton)
                 MainTab.EXPLORE ->
                     ManyakSectionHeader(titleRes = selectedTab.nameRes) {
-                        StorySearchHeaderButton(onClick = onOpenSearch)
+                        StorySearchHeaderButton(onClick = { onNavigate(StorySearchRoute) })
                         notificationButton()
                     }
                 MainTab.MY -> ManyakSectionHeader(titleRes = selectedTab.nameRes)
@@ -137,23 +141,8 @@ internal fun MainTabsScreen(
             backStacks = backStacks,
             contentPadding = innerPadding,
             onLeaveTab = { onSelectTab(MainTab.HOME) },
-            onOpenStory = onOpenStory,
-            onOpenChat = onOpenChat,
-            onCreateStory = onCreateStory,
-            onEditStory = onEditStory,
-            onEditSubmission = onEditSubmission,
+            onNavigate = onNavigate,
             onResumeCreation = onResumeCreation,
-            onOpenInvite = onOpenInvite,
-            onOpenTerms = onOpenTerms,
-            onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-            onOpenFeedback = onOpenFeedback,
-            onOpenOpenSourceLicense = onOpenOpenSourceLicense,
-            onOpenWithdrawal = onOpenWithdrawal,
-            onOpenCreditCharge = onOpenCreditCharge,
-            onOpenPersonas = onOpenPersonas,
-            onOpenNotificationSettings = onOpenNotificationSettings,
-            onOpenNotices = onOpenNotices,
-            onOpenProfileEdit = onOpenProfileEdit,
             hasUnreadNotice = hasUnreadNotice.hasUnread,
         )
     }
@@ -183,7 +172,7 @@ private fun MainTabsBar(
  * 홈으로 한 번에 돌아오는 것이 여기서 나오고, 홈 탭에서는 밑에 아무것도 없어 앱을 벗어난다.
  */
 @Composable
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 private fun MainTabsContent(
     selectedTab: MainTab,
     studioRefreshRequest: Int,
@@ -191,23 +180,8 @@ private fun MainTabsContent(
     backStacks: Map<MainTab, NavBackStack<NavKey>>,
     contentPadding: PaddingValues,
     onLeaveTab: () -> Unit,
-    onOpenStory: (String) -> Unit,
-    onOpenChat: (String) -> Unit,
-    onCreateStory: () -> Unit,
-    onEditStory: (String) -> Unit,
-    onEditSubmission: (String) -> Unit,
+    onNavigate: (NavKey) -> Unit,
     onResumeCreation: (draftId: String, CreationResumePoint, onServer: Boolean) -> Unit,
-    onOpenInvite: () -> Unit,
-    onOpenTerms: () -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
-    onOpenFeedback: () -> Unit,
-    onOpenOpenSourceLicense: () -> Unit,
-    onOpenWithdrawal: () -> Unit,
-    onOpenCreditCharge: () -> Unit,
-    onOpenPersonas: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onOpenNotices: () -> Unit,
-    onOpenProfileEdit: () -> Unit,
     hasUnreadNotice: Boolean,
 ) {
     // 목적지는 백스택이 바뀔 때만 다시 만들어지므로, 그 사이에 바뀌는 여백을 값으로 붙잡으면 오래된 값이
@@ -217,22 +191,28 @@ private fun MainTabsContent(
     val exploreEntry = rememberUpdatedState(exploreEntryRequest)
     val unreadNotice = rememberUpdatedState(hasUnreadNotice)
     val screenTransition = rememberTabCrossfade()
+    val openStory = { storyId: String -> onNavigate(StoryDetailRoute(storyId)) }
+    val openTerms = { onNavigate(LegalRoute(LegalDocument.TERMS)) }
+    val openPrivacyPolicy = { onNavigate(LegalRoute(LegalDocument.PRIVACY)) }
 
     val homeEntries =
         rememberTabEntries(MainTab.HOME, backStacks) {
             entry<HomeRoute> {
                 HomeScreen(
                     contentPadding = padding.value,
-                    onOpenStory = onOpenStory,
-                    onOpenTerms = onOpenTerms,
-                    onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                    onOpenStory = openStory,
+                    onOpenTerms = openTerms,
+                    onOpenPrivacyPolicy = openPrivacyPolicy,
                 )
             }
         }
     val chatEntries =
         rememberTabEntries(MainTab.CHAT, backStacks) {
             entry<ChatListRoute> {
-                ChatListScreen(contentPadding = padding.value, onOpenChat = onOpenChat)
+                ChatListScreen(
+                    contentPadding = padding.value,
+                    onOpenChat = { chatId -> onNavigate(ChatRoomRoute(chatId)) },
+                )
             }
         }
     val studioEntries =
@@ -241,10 +221,10 @@ private fun MainTabsContent(
                 StudioScreen(
                     refreshRequest = studioRefresh.value,
                     contentPadding = padding.value,
-                    onOpenStory = onOpenStory,
-                    onCreateStory = onCreateStory,
-                    onEditStory = onEditStory,
-                    onEditSubmission = onEditSubmission,
+                    onOpenStory = openStory,
+                    onCreateStory = { onNavigate(CreateMethodRoute) },
+                    onEditStory = { storyId -> onNavigate(StoryEditRoute(storyId)) },
+                    onEditSubmission = { submissionId -> onNavigate(GeneralSubmissionRoute(submissionId)) },
                     onResumeCreation = onResumeCreation,
                     onOpenHome = onLeaveTab,
                 )
@@ -256,7 +236,7 @@ private fun MainTabsContent(
                 ExploreScreen(
                     contentPadding = padding.value,
                     entryRequest = exploreEntry.value,
-                    onOpenStory = onOpenStory,
+                    onOpenStory = openStory,
                 )
             }
         }
@@ -265,17 +245,17 @@ private fun MainTabsContent(
             entry<MyRoute> {
                 MyScreen(
                     contentPadding = padding.value,
-                    onOpenInvite = onOpenInvite,
-                    onOpenTerms = onOpenTerms,
-                    onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-                    onOpenFeedback = onOpenFeedback,
-                    onOpenOpenSourceLicense = onOpenOpenSourceLicense,
-                    onOpenWithdrawal = onOpenWithdrawal,
-                    onOpenCreditCharge = onOpenCreditCharge,
-                    onOpenPersonas = onOpenPersonas,
-                    onOpenNotificationSettings = onOpenNotificationSettings,
-                    onOpenNotices = onOpenNotices,
-                    onOpenProfileEdit = onOpenProfileEdit,
+                    onOpenInvite = { onNavigate(MyInviteRoute) },
+                    onOpenTerms = openTerms,
+                    onOpenPrivacyPolicy = openPrivacyPolicy,
+                    onOpenFeedback = { onNavigate(MyFeedbackRoute) },
+                    onOpenOpenSourceLicense = { onNavigate(MyOpenSourceLicenseRoute) },
+                    onOpenWithdrawal = { onNavigate(WithdrawalRoute) },
+                    onOpenCreditCharge = { onNavigate(MyCreditChargeRoute()) },
+                    onOpenPersonas = { onNavigate(MyPersonasRoute) },
+                    onOpenNotificationSettings = { onNavigate(NotificationSettingsRoute) },
+                    onOpenNotices = { onNavigate(NoticeListRoute) },
+                    onOpenProfileEdit = { onNavigate(ProfileEditRoute) },
                     hasUnreadNotice = unreadNotice.value,
                 )
             }

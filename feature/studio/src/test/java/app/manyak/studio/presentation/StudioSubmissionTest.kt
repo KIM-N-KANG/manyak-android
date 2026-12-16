@@ -134,7 +134,6 @@ class StudioSubmissionTest {
             repository.queuedSubmissionResults.add(DomainResult.Failure(DomainError.Network))
             vm.onIntent(StudioIntent.ConfirmDelete)
             runCurrent()
-            assertTrue(vm.uiState.value.hasPendingSubmissions)
             assertTrue(
                 vm.uiState.value.submissions
                     .isEmpty(),
@@ -148,6 +147,31 @@ class StudioSubmissionTest {
                 vm.uiState.value.submissions
                     .map { it.id },
             )
+            polling.cancel()
+        }
+
+    @Test
+    fun `목록에서 사라진 제출본이 있을 때만 내 스토리를 다시 읽는다`() =
+        runTest(dispatcher) {
+            val repository = repository(SubmissionStatus.PENDING)
+            val vm = viewModel(repository)
+            vm.onIntent(StudioIntent.ScreenShown)
+            runCurrent()
+            val polling = backgroundScope.launch { vm.drivePendingSubmissionPolling() }
+            runCurrent()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(1, repository.myStoriesCallCount)
+
+            repository.currentSubmissions = emptyList()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(2, repository.myStoriesCallCount)
+
+            advanceTimeBy(20_000)
+            runCurrent()
+            assertEquals(3, repository.submissionsCallCount)
+            assertEquals(2, repository.myStoriesCallCount)
             polling.cancel()
         }
 
@@ -175,7 +199,9 @@ class StudioSubmissionTest {
             waiting.complete(Unit)
             runCurrent()
             assertEquals(3, repository.myStoriesCallCount)
-            assertFalse(vm.uiState.value.hasPendingSubmissions)
+            advanceTimeBy(20_000)
+            runCurrent()
+            assertEquals(3, repository.submissionsCallCount)
             polling.cancel()
         }
 

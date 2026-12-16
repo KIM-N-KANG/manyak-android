@@ -224,17 +224,24 @@ internal class FakeChatRepository : ChatRepository {
         return DomainResult.Success(models)
     }
 
+    /** 저장이 응답 전에 멈춰 있어야 하는 테스트가 채운다. 결과는 풀린 뒤에 큐에서 꺼낸다. */
+    var changeModelGate: CompletableDeferred<Unit>? = null
+
     override suspend fun changeModel(
         chatId: String,
         model: String,
     ): DomainResult<Unit> {
         yield()
         changedModels += model
+        changeModelGate?.await()
         return queuedChangeModelResults.removeFirstOrNull() ?: DomainResult.Success(Unit)
     }
 
     val changedLongResponses = mutableListOf<Boolean>()
     val queuedChangeLongResponseResults = ArrayDeque<DomainResult<Unit>>()
+
+    /** 저장이 응답 전에 멈춰 있어야 하는 테스트가 채운다. 결과는 풀린 뒤에 큐에서 꺼낸다. */
+    var changeLongResponseGate: CompletableDeferred<Unit>? = null
 
     override suspend fun changeLongResponse(
         chatId: String,
@@ -242,6 +249,7 @@ internal class FakeChatRepository : ChatRepository {
     ): DomainResult<Unit> {
         yield()
         changedLongResponses += enabled
+        changeLongResponseGate?.await()
         return queuedChangeLongResponseResults.removeFirstOrNull() ?: DomainResult.Success(Unit)
     }
 

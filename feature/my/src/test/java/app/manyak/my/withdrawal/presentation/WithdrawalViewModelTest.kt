@@ -11,9 +11,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,11 +64,51 @@ class WithdrawalViewModelTest {
             assertTrue(viewModel.uiState.value.canWithdraw)
         }
 
+    @Test
+    fun `네 항목을 모두 확인하기 전에는 탈퇴를 요청하지 않는다`() =
+        runTest {
+            val session = FakeSessionRepository()
+            val viewModel = WithdrawalViewModel(session, NoOpAnalytics)
+            (0 until WithdrawalConfirmations.size - 1).forEach {
+                viewModel.onIntent(WithdrawalIntent.ToggleConfirmation(it))
+            }
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.canWithdraw)
+            viewModel.onIntent(WithdrawalIntent.Withdraw)
+            advanceUntilIdle()
+            assertEquals(0, session.withdrawCount)
+
+            viewModel.onIntent(WithdrawalIntent.ToggleConfirmation(WithdrawalConfirmations.lastIndex))
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.canWithdraw)
+        }
+
+    /** 실패 뒤 다시 누를 수 있어야 한다. 확인 항목을 처음부터 다시 체크하게 만들지 않는다. */
+    @Test
+    fun `탈퇴에 실패하면 실패를 알리고 확인한 항목을 그대로 둔다`() =
+        runTest {
+            val viewModel = checkedViewModel(FakeSessionRepository())
+
+            viewModel.onIntent(WithdrawalIntent.Withdraw)
+            advanceUntilIdle()
+
+            assertEquals(WithdrawalEffect.Failed, withTimeoutOrNull(TIMEOUT_MILLIS) { viewModel.uiEffect.first() })
+            val state = viewModel.uiState.value
+            assertEquals(WithdrawalConfirmations.indices.toSet(), state.checkedIndices)
+            assertFalse(state.isWithdrawing)
+            assertTrue(state.canWithdraw)
+        }
+
     private fun TestScope.checkedViewModel(session: FakeSessionRepository): WithdrawalViewModel {
         val viewModel = WithdrawalViewModel(session, NoOpAnalytics)
         WithdrawalConfirmations.indices.forEach { viewModel.onIntent(WithdrawalIntent.ToggleConfirmation(it)) }
         advanceUntilIdle()
         return viewModel
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 1_000L
     }
 }
 

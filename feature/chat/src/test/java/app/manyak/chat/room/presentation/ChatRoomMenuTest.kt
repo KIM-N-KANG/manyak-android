@@ -1,6 +1,8 @@
 package app.manyak.chat.room.presentation
 
+import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.domain.NoOpAnalytics
+import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.chat.testing.FakeChatPreferencesRepository
 import app.manyak.chat.testing.FakeChatRepository
 import app.manyak.chat.testing.FakeCreditTransactionReader
@@ -119,6 +121,28 @@ class ChatRoomMenuTest {
                 withTimeoutOrNull(1_000) { viewModel.uiEffect.first() },
             )
             assertFalse(viewModel.uiState.value.isSharing)
+        }
+
+    @Test
+    fun `공유하기 클릭은 발급 시점의 턴 수로 한 번만 기록한다`() =
+        runTest(dispatcher) {
+            val events = mutableListOf<AnalyticsEvent>()
+            val analytics =
+                object : Analytics {
+                    override fun track(event: AnalyticsEvent) {
+                        events += event
+                    }
+                }
+            val viewModel = loaded(FakeChatRepository(), analytics = analytics)
+
+            viewModel.onIntent(ChatRoomIntent.ShareRequested)
+            viewModel.onIntent(ChatRoomIntent.ShareRequested)
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(AnalyticsEvent.ChatShareButtonClicked("chat-1", turnNumber = 1)),
+                events.filterIsInstance<AnalyticsEvent.ChatShareButtonClicked>(),
+            )
         }
 
     @Test
@@ -274,6 +298,7 @@ class ChatRoomMenuTest {
         repository: FakeChatRepository,
         profiles: FakeUserProfileRepository = FakeUserProfileRepository(),
         credits: FakeCreditTransactionReader = FakeCreditTransactionReader(),
+        analytics: Analytics = NoOpAnalytics,
     ): ChatRoomViewModel {
         val viewModel =
             ChatRoomViewModel(
@@ -286,7 +311,7 @@ class ChatRoomMenuTest {
                 profileRepository = profiles,
                 attendance = FakeAttendanceClaimer(),
                 creditTransactions = credits,
-                analytics = NoOpAnalytics,
+                analytics = analytics,
             )
         advanceUntilIdle()
         return viewModel

@@ -44,10 +44,8 @@ import app.manyak.common.presentation.error.messageResOrNull
 import app.manyak.core.navigation.ChatRoomRoute
 import app.manyak.core.navigation.CreateAdditionalInfoRoute
 import app.manyak.core.navigation.CreateKeywordRoute
-import app.manyak.core.navigation.CreateMethodRoute
 import app.manyak.core.navigation.CreateStorylineRoute
 import app.manyak.core.navigation.GeneralCreateRoute
-import app.manyak.core.navigation.GeneralSubmissionRoute
 import app.manyak.core.navigation.LegalDocument
 import app.manyak.core.navigation.LegalRoute
 import app.manyak.core.navigation.LoginRoute
@@ -57,16 +55,11 @@ import app.manyak.core.navigation.MyFeedbackRoute
 import app.manyak.core.navigation.MyInviteRoute
 import app.manyak.core.navigation.MyOpenSourceLicenseRoute
 import app.manyak.core.navigation.MyPersonasRoute
-import app.manyak.core.navigation.NoticeListRoute
-import app.manyak.core.navigation.NotificationInboxRoute
 import app.manyak.core.navigation.NotificationSettingsRoute
 import app.manyak.core.navigation.PersonaCreateRoute
 import app.manyak.core.navigation.PersonaEditRoute
 import app.manyak.core.navigation.ProfileEditRoute
-import app.manyak.core.navigation.StoryDetailRoute
-import app.manyak.core.navigation.StoryEditRoute
 import app.manyak.core.navigation.StoryOnboardingRoute
-import app.manyak.core.navigation.StorySearchRoute
 import app.manyak.core.navigation.StudioRoute
 import app.manyak.core.navigation.WithdrawalRoute
 import app.manyak.create.additionalinfo.presentation.CreateAdditionalInfoScreen
@@ -339,34 +332,13 @@ private fun MainNavDisplay(
                         selectedTab = selectedTab,
                         studioRefreshRequest = studioRefreshRequest,
                         onSelectTab = { tab -> selectedTab = tab },
-                        // 상세는 셸 위에 쌓여 헤더도 하단 탭도 없는 전체 화면이 되고, 뒤로가기는
-                        // 셸이 든 선택 탭으로 그대로 돌아온다.
-                        onOpenStory = { storyId -> backStack.push(StoryDetailRoute(storyId)) },
-                        // 채팅 목록에서 이어가기 — 상세에서 시작한 채팅과 같은 목적지를 쌓고,
-                        // 뒤로가기는 채팅 탭으로 돌아온다.
-                        onOpenChat = { chatId -> backStack.push(ChatRoomRoute(chatId)) },
-                        // 제작 방식을 고른 뒤 초안 ID를 정해 복원 가능한 라우트로 진입한다.
-                        onCreateStory = { backStack.push(CreateMethodRoute) },
-                        onEditStory = { backStack.push(StoryEditRoute(it)) },
-                        onEditSubmission = { backStack.push(GeneralSubmissionRoute(it)) },
+                        // 탭 화면이 여는 목적지는 셸 위에 쌓여 헤더도 하단 탭도 없는 전체 화면이 되고,
+                        // 뒤로가기는 셸이 든 선택 탭으로 그대로 돌아온다.
+                        onNavigate = { key -> backStack.push(key) },
                         // 재개·복구 진입 — 레코드가 가리키는 단계까지 체인을 쌓는다.
                         onResumeCreation = { draftId, resumePoint, onServer ->
                             backStack.addCreationResumeChain(draftId, resumePoint, onServer)
                         },
-                        // 마이 하위 목적지들 — 셸 위에 쌓이는 전체 화면이고 뒤로가기는 마이 탭으로 돌아온다.
-                        onOpenInvite = { backStack.push(MyInviteRoute) },
-                        onOpenTerms = { backStack.push(LegalRoute(LegalDocument.TERMS)) },
-                        onOpenPrivacyPolicy = { backStack.push(LegalRoute(LegalDocument.PRIVACY)) },
-                        onOpenFeedback = { backStack.push(MyFeedbackRoute) },
-                        onOpenOpenSourceLicense = { backStack.push(MyOpenSourceLicenseRoute) },
-                        onOpenWithdrawal = { backStack.push(WithdrawalRoute) },
-                        onOpenCreditCharge = { backStack.push(MyCreditChargeRoute()) },
-                        onOpenPersonas = { backStack.push(MyPersonasRoute) },
-                        onOpenNotificationSettings = { backStack.push(NotificationSettingsRoute) },
-                        onOpenNotices = { backStack.push(NoticeListRoute) },
-                        onOpenNotifications = { backStack.push(NotificationInboxRoute) },
-                        onOpenSearch = { backStack.push(StorySearchRoute) },
-                        onOpenProfileEdit = { backStack.push(ProfileEditRoute) },
                     )
                 }
                 myDestinationEntries(backStack)
