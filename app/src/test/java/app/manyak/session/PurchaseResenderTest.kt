@@ -139,8 +139,6 @@ private class ResendSession : SessionRepository {
     override suspend fun signOut() = Unit
 
     override suspend fun withdraw(): DomainResult<Unit> = error("not used")
-
-    override suspend fun acknowledgeSessionEndNotice() = Unit
 }
 
 private class ResendProfile : UserProfileRepository {

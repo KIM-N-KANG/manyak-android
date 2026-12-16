@@ -302,4 +302,4 @@ private const val GRID_LINE_ALPHA = 0.5f
 private const val GRID_DIVISIONS = 3
 
 // 검은 판 위에서 테마와 관계없이 보여야 하는 선이라 밝은 색으로 고정한다.
-private val GridLineColor = Color.White.copy(alpha = 0.5f)
+private val GridLineColor = Color.White.copy(alpha = GRID_LINE_ALPHA)

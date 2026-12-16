@@ -49,7 +49,6 @@ import app.manyak.story.R as StoryR
 @Suppress("LongParameterList")
 internal fun LazyListScope.storyDetailBody(
     story: StoryDetail,
-    selectedStartSettingId: String?,
     selectedStartSetting: StoryStartSetting?,
     persona: PersonaPick,
     onThumbnailClick: () -> Unit,
@@ -92,7 +91,6 @@ internal fun LazyListScope.storyDetailBody(
             ) {
                 StartSettingSection(
                     startSettings = story.startSettings,
-                    selectedId = selectedStartSettingId,
                     selected = selectedStartSetting,
                     persona = persona,
                     onSelect = onSelectStartSetting,
@@ -243,7 +241,6 @@ internal class PersonaPick(
 @Suppress("LongParameterList")
 private fun StartSettingSection(
     startSettings: List<StoryStartSetting>,
-    selectedId: String?,
     selected: StoryStartSetting,
     persona: PersonaPick,
     onSelect: (String) -> Unit,
@@ -271,22 +268,20 @@ private fun StartSettingSection(
                 onCreate = persona.onCreate,
             )
         }
-        if (startSettings.isNotEmpty()) {
-            SubLabeledBlock(
-                label = stringResource(StoryR.string.story_detail_start_setting_name),
-                labelTrailing = {
-                    ManyakInfoTooltipButton(
-                        text = stringResource(StoryR.string.story_detail_start_setting_name_info_tooltip),
-                        contentDescription = stringResource(StoryR.string.story_detail_start_setting_name_info),
-                    )
-                },
-            ) {
-                StartSettingSelect(
-                    startSettings = startSettings,
-                    selectedId = selectedId,
-                    onSelect = onSelect,
+        SubLabeledBlock(
+            label = stringResource(StoryR.string.story_detail_start_setting_name),
+            labelTrailing = {
+                ManyakInfoTooltipButton(
+                    text = stringResource(StoryR.string.story_detail_start_setting_name_info_tooltip),
+                    contentDescription = stringResource(StoryR.string.story_detail_start_setting_name_info),
                 )
-            }
+            },
+        ) {
+            StartSettingSelect(
+                startSettings = startSettings,
+                selectedId = selected.id,
+                onSelect = onSelect,
+            )
         }
         SubLabeledBlock(label = stringResource(StoryR.string.story_detail_start_setting_situation)) {
             StartSituation(text = selected.startSituation, onImageClick = onImageClick)

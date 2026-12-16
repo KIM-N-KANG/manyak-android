@@ -253,8 +253,6 @@ private class GateSession :
 
     override suspend fun withdraw(): DomainResult<Unit> = error("not used")
 
-    override suspend fun acknowledgeSessionEndNotice() = Unit
-
     override val pendingSignup = MutableStateFlow<PendingSignup?>(null)
 
     override suspend fun completeSignup(versions: Map<ConsentItem, String>): DomainResult<Unit> = error("not used")

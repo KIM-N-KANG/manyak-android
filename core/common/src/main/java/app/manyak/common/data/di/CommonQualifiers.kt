@@ -12,7 +12,10 @@ annotation class IoDispatcher
 @Retention(AnnotationRetention.BINARY)
 annotation class ApplicationScope
 
-/** 기기 귀속 값(디바이스 ID·종료 저널) 전용 DataStore. */
+/**
+ * 계정이 아니라 기기에 귀속되는 설정과 표식(기기 ID, 테마, 채팅 설정, 최근 검색, 공지 읽음 등)을 함께 두는
+ * DataStore.
+ */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DeviceDataStore

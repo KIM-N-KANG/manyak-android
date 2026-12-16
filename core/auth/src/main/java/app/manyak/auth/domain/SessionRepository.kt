@@ -44,7 +44,4 @@ interface SessionRepository {
      * 종료 자체는 [signOut] 과 같은 흐름을 타므로 로컬 정리 범위가 경로마다 갈리지 않는다.
      */
     suspend fun withdraw(): DomainResult<Unit>
-
-    /** [SessionState.SignedOut.notice]를 사용자가 확인했음을 알린다. */
-    suspend fun acknowledgeSessionEndNotice()
 }

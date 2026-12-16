@@ -1,5 +1,5 @@
 plugins {
-    id("manyak.android.compose")
+    id("manyak.android.library")
     alias(libs.plugins.kotlin.serialization)
 }
 

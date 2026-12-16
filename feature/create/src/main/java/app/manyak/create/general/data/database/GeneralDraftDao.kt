@@ -25,14 +25,6 @@ interface GeneralDraftDao {
     suspend fun upsert(entity: GeneralDraftEntity)
 
     @Transaction
-    suspend fun save(entity: GeneralDraftEntity): Boolean {
-        val previous = find(entity.ownerId, entity.draftId)
-        if (previous?.acceptedSubmissionId != null) return false
-        upsert(entity.copy(createdAt = previous?.createdAt ?: entity.createdAt))
-        return true
-    }
-
-    @Transaction
     suspend fun accept(
         ownerId: String,
         draftId: String,
@@ -42,12 +34,6 @@ interface GeneralDraftDao {
         val previous = find(ownerId, draftId)
         upsert(GeneralDraftEntity(ownerId, draftId, null, previous?.createdAt ?: now, submissionId))
     }
-
-    @Query("DELETE FROM general_story_draft WHERE ownerId = :ownerId AND draftId = :draftId")
-    suspend fun delete(
-        ownerId: String,
-        draftId: String,
-    ): Int
 
     @Query(
         "DELETE FROM general_story_draft WHERE ownerId = :ownerId AND draftId = :draftId " +

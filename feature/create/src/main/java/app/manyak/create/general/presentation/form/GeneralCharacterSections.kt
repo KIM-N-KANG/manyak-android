@@ -98,10 +98,9 @@ internal fun GeneralListAddButton(
     lastCollapsed: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    alwaysSpaced: Boolean = false,
 ) {
     val gap by animateDpAsState(
-        targetValue = if (alwaysSpaced || lastCollapsed) ManyakTheme.spacing.gutter else 0.dp,
+        targetValue = if (lastCollapsed) ManyakTheme.spacing.gutter else 0.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = Dp.VisibilityThreshold),
         label = "general-list-add-gap",
     )

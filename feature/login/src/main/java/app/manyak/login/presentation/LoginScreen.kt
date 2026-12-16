@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -332,7 +333,10 @@ private fun ProviderButton(
             ),
     ) {
         if (state.inProgress == provider) {
-            ManyakProgressIndicator(modifier = Modifier.size(ManyakTheme.sizes.icon))
+            val progressLabel = stringResource(LoginR.string.login_in_progress)
+            ManyakProgressIndicator(
+                modifier = Modifier.size(ManyakTheme.sizes.icon).semantics { contentDescription = progressLabel },
+            )
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

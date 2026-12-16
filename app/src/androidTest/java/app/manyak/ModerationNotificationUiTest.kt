@@ -127,8 +127,6 @@ private class NotificationSession : SessionRepository {
     override suspend fun signOut() = Unit
 
     override suspend fun withdraw(): DomainResult<Unit> = error("Not used")
-
-    override suspend fun acknowledgeSessionEndNotice() = Unit
 }
 
 private class NotificationProfile : UserProfileRepository {

@@ -495,8 +495,6 @@ class LegalConsentViewModelTest {
 
         override suspend fun withdraw(): DomainResult<Unit> = error("unused")
 
-        override suspend fun acknowledgeSessionEndNotice() = Unit
-
         /** 저장소처럼 회원을 공개한 뒤에 대기를 비운다. */
         override suspend fun completeSignup(versions: Map<ConsentItem, String>): DomainResult<Unit> {
             completions += versions

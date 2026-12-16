@@ -43,7 +43,7 @@ class KakaoIdTokenProvider
             }
             val activity =
                 activityProvider.currentActivity()
-                    ?: return DomainResult.Failure(DomainError.ProviderFailed(provider, "no-activity"))
+                    ?: return DomainResult.Failure(DomainError.ProviderFailed(provider))
 
             return withContext(Dispatchers.Main) {
                 if (!UserApiClient.instance.isKakaoTalkLoginAvailable(activity)) {
@@ -105,9 +105,8 @@ class KakaoIdTokenProvider
             return when {
                 cancelled -> DomainResult.Failure(DomainError.ProviderCancelled)
                 idToken != null -> DomainResult.Success(idToken)
-                // OIDC 가 꺼져 있으면 토큰은 오지만 idToken 이 비어 서버 로그인이 불가능하다.
-                error == null -> DomainResult.Failure(DomainError.ProviderFailed(provider, "missing-id-token"))
-                else -> DomainResult.Failure(DomainError.ProviderFailed(provider, error::class.simpleName))
+                // OIDC 가 꺼져 있으면 오류 없이 토큰은 오지만 idToken 이 비어 서버 로그인이 불가능하다.
+                else -> DomainResult.Failure(DomainError.ProviderFailed(provider))
             }
         }
     }

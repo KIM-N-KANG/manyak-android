@@ -83,7 +83,7 @@ class SessionRepositoryImpl
         override suspend fun signIn(provider: AuthProvider): DomainResult<SignInOutcome> {
             val adapter =
                 providers[provider]
-                    ?: return DomainResult.Failure(DomainError.ProviderFailed(provider, "no-adapter"))
+                    ?: return DomainResult.Failure(DomainError.ProviderFailed(provider))
 
             // 공유 기기에서 끝내지 않은 가입이 다음 로그인에 섞이지 않게 먼저 버린다.
             cancelSignup()
@@ -150,10 +150,6 @@ class SessionRepositoryImpl
             // 실패하면 세션을 그대로 둔다 — 계정이 남았는데 기기에서만 로그아웃되면 안 된다.
             if (result is DomainResult.Success) signOut()
             return result
-        }
-
-        override suspend fun acknowledgeSessionEndNotice() {
-            stateHolder.clearNotice()
         }
 
         /**

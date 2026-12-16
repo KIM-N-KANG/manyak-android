@@ -44,8 +44,12 @@ jobs:
         run: ./gradlew check
 
       # check 는 APK 패키징까지 하지 않아 리소스·매니페스트 문제를 놓친다.
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug
+      # 기기가 없으니 androidTest 는 컴파일만 하고, release 는 서명 없이 R8 코드와 리소스 축소까지만 돌린다.
+      # 매핑 업로드를 빼지 않으면 PR 빌드의 매핑이 운영 Crashlytics 에 올라간다.
+      - name: Assemble debug, compile androidTest and run R8
+        run: >-
+          ./gradlew assembleDebug compileDebugAndroidTestKotlin :app:minifyReleaseWithR8
+          -x :app:uploadCrashlyticsMappingFileRelease
 
       - name: Upload reports
         uses: actions/upload-artifact@v4

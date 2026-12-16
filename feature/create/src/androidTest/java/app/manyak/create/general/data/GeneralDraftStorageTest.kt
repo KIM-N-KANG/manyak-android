@@ -48,6 +48,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -159,6 +160,28 @@ class GeneralDraftStorageTest {
             assertTrue(server.drafts.isEmpty())
         }
 
+    @Test
+    fun acceptingKeepsTheFirstSaveTimeDropsTheInputAndStaysOutOfEditableQueries() =
+        runBlocking {
+            val dao = room.generalDraftDao()
+            val other = "$owner-other"
+            dao.upsert(GeneralDraftEntity(owner, "draft", "private-input", 12))
+            dao.upsert(GeneralDraftEntity(other, "draft", "other-input", 13))
+
+            dao.accept(owner, "draft", "submission", 99)
+            dao.accept(owner, "fresh", "submission-2", 100)
+
+            val accepted = dao.find(owner, "draft")
+            assertEquals("submission", accepted?.acceptedSubmissionId)
+            assertEquals(12L, accepted?.createdAt)
+            assertNull(accepted?.snapshot)
+            assertEquals(100L, dao.find(owner, "fresh")?.createdAt)
+            assertTrue(dao.observe(owner).first().isEmpty())
+            assertEquals(0, dao.deleteEditable(owner, "draft"))
+            assertEquals(listOf("other-input"), dao.observe(other).first().map { it.snapshot })
+            assertEquals(1, dao.deleteEditable(other, "draft"))
+        }
+
     private fun store() =
         GeneralDraftServerStore(
             StoryDraftRemote(server, json),
@@ -177,7 +200,7 @@ class GeneralDraftStorageTest {
         ownerId: String = owner,
     ) {
         val snapshot = json.encodeToString(GeneralDraftSnapshot.serializer(), GeneralDraftSnapshot(form = form))
-        room.generalDraftDao().save(GeneralDraftEntity(ownerId, draftId, snapshot, createdAt))
+        room.generalDraftDao().upsert(GeneralDraftEntity(ownerId, draftId, snapshot, createdAt))
     }
 
     private fun File.asImage(): GeneralStoryImage =

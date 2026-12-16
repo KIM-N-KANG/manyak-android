@@ -364,7 +364,6 @@ private fun StoryDetailLoaded(
         ) {
             storyDetailBody(
                 story = story,
-                selectedStartSettingId = state.selectedStartSettingId,
                 selectedStartSetting = state.selectedStartSetting,
                 persona =
                     PersonaPick(
