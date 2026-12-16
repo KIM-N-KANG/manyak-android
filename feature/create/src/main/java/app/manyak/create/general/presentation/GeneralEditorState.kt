@@ -24,7 +24,7 @@ data class GeneralEditorState(
     val form: GeneralStoryForm = GeneralStoryForm(),
     val loading: Boolean = true,
     val loadFailed: Boolean = false,
-    val submitting: Boolean = false,
+    val submitStatus: GeneralSubmitStatus = GeneralSubmitStatus.IDLE,
     val saving: Boolean = false,
     val saveLocked: Boolean = false,
     val submission: GeneralSubmission? = null,
@@ -40,8 +40,6 @@ data class GeneralEditorState(
     val genreSearch: GeneralGenreSearchState = GeneralGenreSearchState(),
     val validationRequest: Int = 0,
     val showExit: Boolean = false,
-    val uncertainSubmission: Boolean = false,
-    val acceptanceRecordFailed: Boolean = false,
     /** 다른 곳에서 먼저 저장해 버전이 어긋났다. 덮어쓰면 이 버전을 기준으로 다시 보낸다. */
     val draftConflictVersion: Int? = null,
 ) {
@@ -49,10 +47,20 @@ data class GeneralEditorState(
     val inputsEnabled: Boolean get() =
         !loading &&
             !loadFailed &&
-            !submitting &&
             !reviewing &&
-            !uncertainSubmission &&
-            !acceptanceRecordFailed
+            submitStatus == GeneralSubmitStatus.IDLE
+}
+
+/** 이 기기에서 보낸 등록 요청의 진행. 서버 검수 단계는 [GeneralEditorState.submission]이 따로 갖는다. */
+enum class GeneralSubmitStatus {
+    IDLE,
+    SENDING,
+
+    /** 응답을 받지 못해 접수됐는지 알 수 없다. 다시 보내면 같은 내용이 두 번 접수될 수 있어 막는다. */
+    UNKNOWN,
+
+    /** 서버는 접수했지만 기기에 남기지 못했다. 남기기 전에는 다시 열 때 이 제출본을 이어 볼 수 없어 막는다. */
+    RECORD_FAILED,
 }
 
 data class GeneralReviewMessage(
@@ -202,9 +210,7 @@ sealed interface GeneralEditorEvent {
         val uploading: Boolean,
     ) : GeneralEditorEvent
 
-    data class Uncertain(
-        val value: Boolean,
-    ) : GeneralEditorEvent
+    data object Uncertain : GeneralEditorEvent
 
     data class AcceptanceRecord(
         val failed: Boolean,
@@ -247,19 +253,27 @@ internal fun reduceGeneralEditor(
             state.copy(
                 submission = event.submission,
                 submittedForm = event.form,
-                submitting = false,
+                submitStatus = state.submitStatus.move(GeneralSubmitStatus.SENDING),
                 serverErrors = emptyMap(),
                 generalNotices = emptyList(),
             )
         is GeneralEditorEvent.Review ->
             state.copy(
                 submission = event.submission,
-                submitting = false,
+                submitStatus = state.submitStatus.move(GeneralSubmitStatus.SENDING),
                 serverErrors = event.errors,
                 generalNotices = event.notices,
                 validationRequest = state.validationRequest + 1,
             )
-        is GeneralEditorEvent.Busy -> state.copy(submitting = event.submitting)
+        is GeneralEditorEvent.Busy ->
+            state.copy(
+                submitStatus =
+                    if (event.submitting) {
+                        state.submitStatus.move(GeneralSubmitStatus.IDLE, GeneralSubmitStatus.SENDING)
+                    } else {
+                        state.submitStatus.move(GeneralSubmitStatus.SENDING)
+                    },
+            )
         is GeneralEditorEvent.Saving ->
             state.copy(
                 saving = event.saving,
@@ -278,7 +292,21 @@ internal fun reduceGeneralEditor(
             state.copy(
                 uploading = if (event.uploading) state.uploading + event.target else state.uploading - event.target,
             )
-        is GeneralEditorEvent.Uncertain -> state.copy(uncertainSubmission = event.value, submitting = false)
-        is GeneralEditorEvent.AcceptanceRecord -> state.copy(acceptanceRecordFailed = event.failed)
+        GeneralEditorEvent.Uncertain -> state.copy(submitStatus = GeneralSubmitStatus.UNKNOWN)
+        is GeneralEditorEvent.AcceptanceRecord ->
+            state.copy(
+                submitStatus =
+                    if (event.failed) {
+                        GeneralSubmitStatus.RECORD_FAILED
+                    } else {
+                        state.submitStatus.move(GeneralSubmitStatus.RECORD_FAILED)
+                    },
+            )
         is GeneralEditorEvent.DraftConflict -> state.copy(draftConflictVersion = event.version)
     }
+
+/** [from]일 때만 옮긴다. 접수 여부를 모르거나 기록하지 못한 상태는 요청이 시작되거나 끝나도 남아야 한다. */
+private fun GeneralSubmitStatus.move(
+    from: GeneralSubmitStatus,
+    to: GeneralSubmitStatus = GeneralSubmitStatus.IDLE,
+) = if (this == from) to else this

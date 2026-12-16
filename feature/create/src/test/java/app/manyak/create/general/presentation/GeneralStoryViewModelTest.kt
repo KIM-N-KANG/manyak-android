@@ -1,7 +1,12 @@
 package app.manyak.create.general.presentation
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.domain.NoOpAnalytics
+import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.auth.domain.SessionGate
 import app.manyak.common.domain.chat.ChatStarter
 import app.manyak.common.domain.error.DomainError
@@ -12,6 +17,8 @@ import app.manyak.create.entity.StoryTag
 import app.manyak.create.entity.StoryTagCategory
 import app.manyak.create.general.data.GeneralReviewWatch
 import app.manyak.create.general.entity.GeneralDraftOpen
+import app.manyak.create.general.entity.GeneralStoryImage
+import app.manyak.create.general.entity.GeneralStorySaveResult
 import app.manyak.create.testing.FakeStoryCreationRepository
 import app.manyak.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
@@ -19,6 +26,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -28,6 +37,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -109,11 +120,11 @@ class GeneralStoryViewModelTest {
             advanceUntilIdle()
             model.onIntent(GeneralEditorIntent.Submit)
             runCurrent()
-            assertTrue(model.uiState.value.submitting)
+            assertEquals(GeneralSubmitStatus.SENDING, model.uiState.value.submitStatus)
             advanceTimeBy(90_000)
             runCurrent()
-            assertFalse(model.uiState.value.submitting)
-            assertTrue(model.uiState.value.uncertainSubmission)
+            assertNotEquals(GeneralSubmitStatus.SENDING, model.uiState.value.submitStatus)
+            assertEquals(GeneralSubmitStatus.UNKNOWN, model.uiState.value.submitStatus)
             model.onIntent(GeneralEditorIntent.Submit)
             runCurrent()
             assertEquals(1, repository.posts)
@@ -130,14 +141,14 @@ class GeneralStoryViewModelTest {
             advanceUntilIdle()
             assertEquals(1, repository.posts)
             assertEquals(3, drafts.acceptedWrites)
-            assertTrue(model.uiState.value.acceptanceRecordFailed)
+            assertEquals(GeneralSubmitStatus.RECORD_FAILED, model.uiState.value.submitStatus)
             assertFalse(model.uiState.value.inputsEnabled)
             drafts.acceptedSucceeds = true
             model.onIntent(GeneralEditorIntent.Retry)
             advanceUntilIdle()
             assertEquals(4, drafts.acceptedWrites)
             assertEquals(1, repository.posts)
-            assertFalse(model.uiState.value.acceptanceRecordFailed)
+            assertNotEquals(GeneralSubmitStatus.RECORD_FAILED, model.uiState.value.submitStatus)
         }
 
     @Test
@@ -383,7 +394,7 @@ class GeneralStoryViewModelTest {
                 model.onIntent(GeneralEditorIntent.Submit)
                 advanceUntilIdle()
                 assertEquals(GeneralEditorEffect.Message(expected), model.uiEffect.first())
-                assertFalse(model.uiState.value.uncertainSubmission)
+                assertNotEquals(GeneralSubmitStatus.UNKNOWN, model.uiState.value.submitStatus)
             }
         }
 
@@ -398,11 +409,214 @@ class GeneralStoryViewModelTest {
         assertFalse(isUncertainGeneralSubmission(DomainError.Unknown))
     }
 
+    @Test
+    fun an_edit_that_removes_the_cover_deletes_it_and_sends_only_the_change() =
+        runTest(dispatcher) {
+            val repository =
+                GeneralEditorRepositoryFake().apply {
+                    loadResult = { DomainResult.Success(generalStoryEditor(form = coveredForm)) }
+                    updateResult = { DomainResult.Success(GeneralStorySaveResult.Updated(generalStoryEditor())) }
+                }
+            val analytics = RecordingAnalytics()
+            val model = model(repository, entry = GeneralEditorEntry.Edit("story"), analytics = analytics)
+            advanceUntilIdle()
+            val original = model.uiState.value.form
+            model.onIntent(GeneralEditorIntent.ChangeForm(original.copy(title = "고친 제목", cover = null)))
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+
+            assertEquals(1, repository.coverDeletes)
+            val patch = repository.patches.single()
+            assertEquals("고친 제목", patch.title)
+            assertNull(patch.storySettings)
+            assertNull(patch.thumbnailObjectKey)
+            assertEquals(
+                listOf(GeneralEditorEffect.Message(GeneralEditorMessage.UPDATED), GeneralEditorEffect.Close),
+                model.uiEffect.take(2).toList(),
+            )
+            assertEquals(
+                listOf(AnalyticsEvent.StoryEditViewed("story"), AnalyticsEvent.StoryEditCompleted("story")),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun a_failed_patch_keeps_the_deleted_cover_as_the_new_baseline() =
+        runTest(dispatcher) {
+            val repository =
+                GeneralEditorRepositoryFake().apply {
+                    loadResult = { DomainResult.Success(generalStoryEditor(form = coveredForm)) }
+                    updateResult = { DomainResult.Failure(DomainError.Server(400, null, null)) }
+                }
+            val model = model(repository, entry = GeneralEditorEntry.Edit("story"))
+            advanceUntilIdle()
+            val original = model.uiState.value.form
+            model.onIntent(GeneralEditorIntent.ChangeForm(original.copy(title = "고친 제목", cover = null)))
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+            assertEquals(GeneralEditorEffect.Message(GeneralEditorMessage.UPDATE_FAILED), model.uiEffect.first())
+
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+            assertEquals(GeneralEditorEffect.Message(GeneralEditorMessage.UPDATE_FAILED), model.uiEffect.first())
+            assertEquals(1, repository.coverDeletes)
+            assertEquals(2, repository.patches.size)
+
+            // 지운 표지가 서버 기준이 되어 제목만 되돌리면 바뀐 것이 없다.
+            model.onIntent(GeneralEditorIntent.ChangeForm(original.copy(cover = null)))
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Close)
+            advanceUntilIdle()
+            assertEquals(GeneralEditorEffect.Close, model.uiEffect.first())
+            assertFalse(model.uiState.value.showExit)
+        }
+
+    @Test
+    fun an_unchanged_edit_closes_without_a_request() =
+        runTest(dispatcher) {
+            val repository =
+                GeneralEditorRepositoryFake().apply {
+                    loadResult = { DomainResult.Success(generalStoryEditor(form = coveredForm)) }
+                }
+            val model = model(repository, entry = GeneralEditorEntry.Edit("story"))
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+            assertEquals(GeneralEditorEffect.Close, model.uiEffect.first())
+            assertEquals(0, repository.coverDeletes)
+            assertEquals(0, repository.patches.size)
+        }
+
+    @Test
+    fun a_server_error_on_the_first_post_leaves_the_result_unknown() =
+        runTest(dispatcher) {
+            val repository =
+                GeneralEditorRepositoryFake().apply {
+                    submitResult = { DomainResult.Failure(DomainError.Server(500, null, null)) }
+                }
+            val analytics = RecordingAnalytics()
+            val model = model(repository, analytics = analytics)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+
+            assertEquals(GeneralEditorEffect.Message(GeneralEditorMessage.SUBMIT_UNKNOWN), model.uiEffect.first())
+            assertEquals(GeneralSubmitStatus.UNKNOWN, model.uiState.value.submitStatus)
+            assertNotEquals(GeneralSubmitStatus.SENDING, model.uiState.value.submitStatus)
+            assertFalse(model.uiState.value.inputsEnabled)
+            assertEquals(
+                listOf(AnalyticsEvent.GeneralCreateViewed, AnalyticsEvent.GeneralCreateRegisterErrorShown(500)),
+                analytics.events,
+            )
+            model.onIntent(GeneralEditorIntent.Submit)
+            model.onIntent(GeneralEditorIntent.Close)
+            advanceUntilIdle()
+            assertEquals(1, repository.posts)
+            assertTrue(model.uiState.value.showExit)
+        }
+
+    @Test
+    fun closing_keeps_the_images_of_a_device_draft_until_it_reaches_the_server() =
+        runTest(dispatcher) {
+            val kept = GeneralEditorRepositoryFake()
+            clear(model(kept, deviceDraft()))
+            advanceUntilIdle()
+            assertEquals(emptyList<GeneralStoryImage>(), kept.discarded)
+
+            val moved = GeneralEditorRepositoryFake()
+            val model = model(moved, deviceDraft())
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            advanceUntilIdle()
+            clear(model)
+            advanceUntilIdle()
+            assertEquals(listOf(deviceImage), moved.discarded)
+        }
+
+    @Test
+    fun closing_after_a_recorded_acceptance_discards_every_image() =
+        runTest(dispatcher) {
+            val repository = GeneralEditorRepositoryFake()
+            val model = model(repository, deviceDraft())
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+            clear(model)
+            advanceUntilIdle()
+            assertEquals(listOf(deviceImage), repository.discarded)
+        }
+
+    @Test
+    fun closing_after_an_unrecorded_acceptance_keeps_the_device_draft_images() =
+        runTest(dispatcher) {
+            val repository = GeneralEditorRepositoryFake()
+            val model = model(repository, deviceDraft().apply { acceptedSucceeds = false })
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            advanceUntilIdle()
+            assertEquals(GeneralSubmitStatus.RECORD_FAILED, model.uiState.value.submitStatus)
+            clear(model)
+            advanceUntilIdle()
+            assertEquals(emptyList<GeneralStoryImage>(), repository.discarded)
+        }
+
+    @Test
+    fun closing_during_a_submission_decides_after_the_write_ends() =
+        runTest(dispatcher) {
+            val response = CompletableDeferred<Unit>()
+            val repository =
+                GeneralEditorRepositoryFake().apply {
+                    submitResult = {
+                        response.await()
+                        DomainResult.Success(GeneralStorySaveResult.Accepted("submission"))
+                    }
+                }
+            val drafts = deviceDraft()
+            val model = model(repository, drafts)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.Submit)
+            runCurrent()
+            clear(model)
+            runCurrent()
+            assertEquals(emptyList<GeneralStoryImage>(), repository.discarded)
+
+            response.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("submission", drafts.acceptedId)
+            assertEquals(listOf(deviceImage), repository.discarded)
+        }
+
+    private val deviceImage = GeneralStoryImage("key", "file:///cover.png", "/cover.png")
+
+    private val coveredForm = validGeneralForm().copy(cover = GeneralStoryImage("cover-key", "https://cdn/cover.png"))
+
+    /** 서버로 옮기지 못하고 기기에 남은 저장본. 표지는 앱 파일이다. */
+    private fun deviceDraft() =
+        GeneralDraftStoreFake().apply {
+            openResult = DomainResult.Success(GeneralDraftOpen.Local(validGeneralForm().copy(cover = deviceImage)))
+        }
+
+    /** 화면을 완전히 떠날 때처럼 ViewModel 을 정리한다. */
+    private fun clear(model: GeneralStoryViewModel) {
+        val store = ViewModelStore()
+        ViewModelProvider(
+            store,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = model as T
+            },
+        )[GeneralStoryViewModel::class.java]
+        store.clear()
+    }
+
     private fun TestScope.model(
         repository: GeneralEditorRepositoryFake = GeneralEditorRepositoryFake(),
         drafts: GeneralDraftStoreFake = GeneralDraftStoreFake(),
         gate: SessionGate = SessionGate(),
         entry: GeneralEditorEntry = GeneralEditorEntry.Draft("draft"),
+        analytics: Analytics = NoOpAnalytics,
     ): GeneralStoryViewModel =
         GeneralStoryViewModel(
             entry = entry,
@@ -421,7 +635,7 @@ class GeneralStoryViewModelTest {
                     ): DomainResult<CreatedChat> = DomainResult.Success(CreatedChat("chat"))
                 },
             gate = gate,
-            analytics = NoOpAnalytics,
+            analytics = analytics,
             writeScope = this,
             clock = GeneralEditorClock { testScheduler.currentTime },
             reviewWatch = GeneralReviewWatch { testScheduler.currentTime },

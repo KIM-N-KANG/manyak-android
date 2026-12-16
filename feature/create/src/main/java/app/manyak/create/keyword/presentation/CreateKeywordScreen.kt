@@ -43,7 +43,7 @@ import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.create.entity.StoryTagCategory
 import app.manyak.create.presentation.component.CreateFunnelHeader
 import app.manyak.create.presentation.component.CreateStepIndicator
-import app.manyak.create.presentation.component.DraftConflictDialog
+import app.manyak.create.presentation.component.DraftSaveFeedback
 import app.manyak.create.presentation.component.FunnelEntryStatus
 import app.manyak.create.presentation.component.FunnelExitWarningDialog
 import app.manyak.create.presentation.component.FunnelNeutralButton
@@ -51,9 +51,9 @@ import app.manyak.create.presentation.component.FunnelPrimaryButton
 import app.manyak.create.presentation.component.FunnelTutorial
 import app.manyak.create.presentation.component.SaveDraftWhenBackgrounded
 import app.manyak.create.presentation.component.labelRes
-import app.manyak.create.presentation.component.resource
 import app.manyak.create.presentation.component.scrollToCenter
 import app.manyak.create.presentation.preview.previewKeywordState
+import app.manyak.create.presentation.state.DraftSaveUiState
 import app.manyak.designsystem.component.FocusScrollMargin
 import app.manyak.designsystem.component.ManyakDestructiveDialog
 import app.manyak.designsystem.component.ScrollEdgeFade
@@ -83,6 +83,7 @@ fun CreateKeywordScreen(
         ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftSave by viewModel.draftSave.collectAsStateWithLifecycle()
     val currentOnOpenStorylineStep by rememberUpdatedState(onOpenStorylineStep)
     val currentOnLeaveFunnel by rememberUpdatedState(onLeaveFunnel)
     val context = LocalContext.current
@@ -98,9 +99,6 @@ fun CreateKeywordScreen(
 
             is CreateKeywordEffect.ExitFunnel -> currentOnLeaveFunnel()
 
-            is CreateKeywordEffect.ShowDraftMessage ->
-                Toast.makeText(context, effect.message.resource(), Toast.LENGTH_SHORT).show()
-
             CreateKeywordEffect.ShowDraftNotFound ->
                 Toast
                     .makeText(context, CreateR.string.general_editor_draft_not_found, Toast.LENGTH_SHORT)
@@ -112,6 +110,7 @@ fun CreateKeywordScreen(
         state = state,
         onIntent = viewModel::onIntent,
         modifier = modifier,
+        draftSave = draftSave,
     )
 
     FunnelTutorial(viewModel.tutorial)
@@ -127,9 +126,11 @@ fun CreateKeywordScreen(
         )
     }
 
-    if (state.draftConflictVersion != null) {
-        DraftConflictDialog { overwrite -> viewModel.onIntent(CreateKeywordIntent.ResolveDraftConflict(overwrite)) }
-    }
+    DraftSaveFeedback(
+        draftSave = draftSave,
+        messages = viewModel.draftMessages,
+        onResolveConflict = { overwrite -> viewModel.onIntent(CreateKeywordIntent.ResolveDraftConflict(overwrite)) },
+    )
 
     state.exitWarning?.let { warning ->
         FunnelExitWarningDialog(
@@ -146,6 +147,7 @@ private fun CreateKeywordContent(
     state: CreateKeywordUiState,
     onIntent: (CreateKeywordIntent) -> Unit,
     modifier: Modifier = Modifier,
+    draftSave: DraftSaveUiState = DraftSaveUiState(),
 ) {
     var addKeywordTarget by rememberSaveable(stateSaver = KeywordTargetSaver) { mutableStateOf<KeywordTarget?>(null) }
     val imeVisible = WindowInsets.isImeVisible
@@ -158,7 +160,7 @@ private fun CreateKeywordContent(
                     .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             CreateFunnelHeader(
-                draftSave = state.draftSave,
+                draftSave = draftSave,
                 onSaveDraft = { onIntent(CreateKeywordIntent.SaveDraft) },
                 onClose = { onIntent(CreateKeywordIntent.LeaveFunnel) },
             )

@@ -1,52 +1,25 @@
 package app.manyak.create.keyword.presentation
 
 import app.manyak.create.entity.StoryTagCategory
-import app.manyak.create.presentation.state.DraftSaveStatus
 
 internal fun reduceKeywordState(
     state: CreateKeywordUiState,
     event: CreateKeywordEvent,
 ): CreateKeywordUiState =
     when (event) {
-        // 복원한 화면은 디스크와 같은 상태다. 되살린 결과에서 다시 뽑아 기준선으로 삼는다 —
-        // 저장본에 없던 빈 인물 섹션처럼 복원이 채워 넣은 것까지 변경으로 세지 않기 위해서다.
-        is CreateKeywordEvent.SnapshotRestored ->
-            event.snapshot
-                .toKeywordUiState(
-                    state,
-                ).let { it.copy(savedSnapshot = it.toKeywordSnapshot()).reconcileGenres() }
+        is CreateKeywordEvent.SnapshotRestored -> event.snapshot.toKeywordUiState(state).reconcileGenres()
 
-        CreateKeywordEvent.RestoreFinished ->
-            state.copy(isRestoring = false, savedSnapshot = state.toKeywordSnapshot())
+        CreateKeywordEvent.RestoreFinished -> state.copy(isRestoring = false)
 
-        // 기준선은 아무것도 복원하지 않은 화면이다 — 돌아온 입력은 저장하지 않은 편집으로 센다.
         is CreateKeywordEvent.ContentRejected ->
             event.snapshot
                 .toKeywordUiState(state)
-                .copy(savedSnapshot = state.toKeywordSnapshot(), contentRejected = true)
+                .copy(contentRejected = true)
                 .reconcileGenres()
-
-        CreateKeywordEvent.DraftSaveStarted -> state.copy(draftSaveStatus = DraftSaveStatus.SAVING)
-
-        is CreateKeywordEvent.DraftSaveFinished ->
-            if (event.saved) {
-                state.copy(draftSaveStatus = DraftSaveStatus.SAVED, savedSnapshot = event.snapshot)
-            } else {
-                state.copy(draftSaveStatus = DraftSaveStatus.IDLE)
-            }
-
-        CreateKeywordEvent.DraftSaveLockExpired ->
-            if (state.draftSaveStatus == DraftSaveStatus.SAVED) {
-                state.copy(draftSaveStatus = DraftSaveStatus.IDLE)
-            } else {
-                state
-            }
 
         is CreateKeywordEvent.ExitWarningChanged -> state.copy(exitWarning = event.warning)
 
         is CreateKeywordEvent.EntryFailedChanged -> state.copy(entryFailed = event.failed)
-
-        is CreateKeywordEvent.DraftConflictChanged -> state.copy(draftConflictVersion = event.version)
 
         else -> reduceKeywordContent(state, event)
     }

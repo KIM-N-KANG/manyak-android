@@ -118,14 +118,22 @@ internal class SimpleDraftSession(
         version = serverVersion
     }
 
-    /** 키워드 입력을 저장한다. 서버 세션은 기기에 남기지 않고, 입력을 모두 지웠으면 저장본을 지운다. */
+    /**
+     * 키워드 입력을 저장한다. 서버 세션은 기기에 남기지 않고, 입력을 모두 지웠으면 저장본을 지운다.
+     * 기기 안 세션은 [member]의 초안으로만 쓴다.
+     */
     suspend fun saveKeyword(
         draftId: String,
         snapshot: KeywordDraftSnapshot,
+        member: String?,
     ): StoryDraftSave =
         when {
             !onServer ->
-                if (local.persistKeywordSnapshot(draftId, snapshot)) StoryDraftSave.Saved(0) else StoryDraftSave.Failed
+                if (local.persistKeywordSnapshot(draftId, snapshot, member)) {
+                    StoryDraftSave.Saved(0)
+                } else {
+                    StoryDraftSave.Failed
+                }
 
             !snapshot.hasInput ->
                 if (version != null && !server.delete(draftId)) {
@@ -178,6 +186,7 @@ internal class SimpleDraftSession(
 private suspend fun PendingStoryCreationStore.persistKeywordSnapshot(
     draftId: String,
     snapshot: KeywordDraftSnapshot,
+    member: String?,
 ): Boolean {
     val current = read(draftId)
     if (current != null && current !is PendingStoryCreation.KeywordDraft) return false
@@ -185,5 +194,5 @@ private suspend fun PendingStoryCreationStore.persistKeywordSnapshot(
     if (!snapshot.hasInput) {
         return if (current is PendingStoryCreation.KeywordDraft) clear(draftId) else true
     }
-    return write(draftId, PendingStoryCreation.KeywordDraft(snapshot), currentOwnerId())
+    return write(draftId, PendingStoryCreation.KeywordDraft(snapshot), member)
 }

@@ -19,8 +19,6 @@ import app.manyak.create.entity.KeywordDraftSnapshot
 import app.manyak.create.entity.StoryCharacterInput
 import app.manyak.create.entity.StoryTag
 import app.manyak.create.entity.StoryTagCategory
-import app.manyak.create.presentation.state.DraftSaveMessage
-import app.manyak.create.presentation.state.DraftSaveStatus
 import app.manyak.create.presentation.state.DraftSaveUiState
 import app.manyak.create.presentation.state.FunnelEntryOutcome
 import app.manyak.create.presentation.state.FunnelExitWarning
@@ -32,7 +30,12 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 
@@ -93,15 +96,6 @@ data class CreateKeywordUiState(
     val isRestoring: Boolean = true,
     /** 서버 초안을 읽지 못해 진입 판정이 끝나지 않았다. 다시 시도를 그린다. */
     val entryFailed: Boolean = false,
-    /** 서버 저장이 충돌한 서버의 현재 버전. 있으면 지금 내용으로 덮어쓸지 묻는다. */
-    val draftConflictVersion: Int? = null,
-    /** 임시 저장 버튼이 그리는 상태. */
-    val draftSaveStatus: DraftSaveStatus = DraftSaveStatus.IDLE,
-    /**
-     * 디스크에 마지막으로 반영된 스냅숏. 복원이 끝나면 그때의 화면 스냅숏으로 채워지므로,
-     * 이 값과 현재 스냅숏이 갈리는 것이 곧 "임시 저장하지 않은 변경"이다.
-     */
-    val savedSnapshot: KeywordDraftSnapshot? = null,
     /** 이탈을 막고 띄운 경고. */
     val exitWarning: FunnelExitWarning? = null,
     val activeCategory: StoryTagCategory = StoryTagCategory.GENRE,
@@ -186,26 +180,10 @@ data class CreateKeywordUiState(
             CreateTutorialStage.KEYWORD.takeIf {
                 !isRestoring &&
                     !entryFailed &&
-                    draftConflictVersion == null &&
                     !isGeneratingStorylines &&
                     exitWarning == null &&
                     pendingRemoveCharacterId == null
             }
-
-    /** 복원 전에는 무엇이 저장돼 있는지 몰라 변경 여부를 판정하지 않는다. */
-    val hasUnsavedChanges: Boolean
-        get() = savedSnapshot != null && toKeywordSnapshot() != savedSnapshot
-
-    val draftSave: DraftSaveUiState
-        get() {
-            val unsaved = hasUnsavedChanges
-            return DraftSaveUiState(
-                status = draftSaveStatus,
-                // 입력을 모두 지운 변경도 저장 대상이다 — 그래야 남아 있는 저장본이 함께 사라진다.
-                canSave = !isRestoring && unsaved,
-                hasUnsavedChanges = unsaved,
-            )
-        }
 
     companion object {
         const val PROTAGONIST_ID: Long = 0
@@ -368,20 +346,6 @@ sealed interface CreateKeywordEvent {
         val failed: Boolean,
     ) : CreateKeywordEvent
 
-    data class DraftConflictChanged(
-        val version: Int?,
-    ) : CreateKeywordEvent
-
-    data object DraftSaveStarted : CreateKeywordEvent
-
-    data class DraftSaveFinished(
-        val snapshot: KeywordDraftSnapshot,
-        val saved: Boolean,
-    ) : CreateKeywordEvent
-
-    /** 저장 성공 뒤의 버튼 잠금 시간이 지났다. */
-    data object DraftSaveLockExpired : CreateKeywordEvent
-
     data class ExitWarningChanged(
         val warning: FunnelExitWarning?,
     ) : CreateKeywordEvent
@@ -453,11 +417,6 @@ sealed interface CreateKeywordEffect {
     /** 퍼널 이탈 확정. */
     data object ExitFunnel : CreateKeywordEffect
 
-    /** 서버 저장의 실패나 충돌 뒤 덮어쓰기 성공 안내. */
-    data class ShowDraftMessage(
-        val message: DraftSaveMessage,
-    ) : CreateKeywordEffect
-
     /** 제작 탭 카드로 연 초안을 찾지 못해 새로 시작한다. */
     data object ShowDraftNotFound : CreateKeywordEffect
 }
@@ -488,24 +447,38 @@ class CreateKeywordViewModel
         /** 이탈을 시작했으면 저장을 기다리는 동안 큐에 쌓인 뒤로가기와 확인은 버린다. */
         private var isLeaving = false
 
-        private val draftSaver =
-            KeywordDraftSaver(
-                store = storylineGenerationStore,
-                scope = viewModelScope,
-                uiState = uiState,
-                onEvent = { dispatchEvent(it) },
-                onEffect = { dispatchEffect(it) },
-                onSaved = { analytics.track(AnalyticsEvent.DraftSaved(CreateStep.KEYWORD)) },
-            )
+        /** 진입 판정을 마쳤는지. 상태의 entryFailed 는 이벤트를 거쳐 늦게 내려가, 연달아 누른 다시 시도가 판정을 되풀이할 수 있다. */
+        private var entryResolved = false
+
+        /** 진입을 판정하는 중인지. 판정에 실패해 다시 시도를 기다리는 화면은 판정 중이 아니다. */
+        private val isJudgingEntry: Boolean get() = !entryResolved && !uiState.value.entryFailed
+
+        /** 복원을 기다리는 저장 요청. 스토어에 넘긴 뒤의 쓰기는 퍼널 스코프가 끝까지 진행한다. */
+        private var saveRequest: Job? = null
+
+        /** 판정을 마치기 전에는 걷힌 앞 화면의 저장을 기다리는 중일 수 있어 스토어의 저장 상태를 이 화면 것으로 그리지 않는다. */
+        val draftSave: StateFlow<DraftSaveUiState> =
+            combine(uiState, storylineGenerationStore.draftSave) { state, save ->
+                if (state.isRestoring) DraftSaveUiState() else save
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, DraftSaveUiState())
 
         /** 첫 진입 안내. 화면이 보이는 동안 몰고 버튼을 받는다. */
         val tutorial =
             CreateTutorialController(
                 scope = viewModelScope,
                 progress = tutorialProgress,
-                screen = uiState.map { it.tutorialScreen },
+                screen =
+                    combine(uiState, draftSave) { state, save ->
+                        state.tutorialScreen.takeIf { save.conflictVersion == null }
+                    },
                 report = { analytics.track(it.toAnalyticsEvent()) },
             )
+
+        /** 서버 저장의 실패와 충돌 뒤 덮어쓰기 성공 안내. 판정 전에 온 안내는 걷힌 앞 화면의 저장 결과라 버린다. */
+        val draftMessages = storylineGenerationStore.draftMessages.filter { !uiState.value.isRestoring }
+
+        /** 스토어가 실제로 쓰기에 성공했을 때만 부른다. */
+        private val trackDraftSaved = { analytics.track(AnalyticsEvent.DraftSaved(CreateStep.KEYWORD)) }
 
         init {
             storylineGenerationStore.bind(draftId)
@@ -514,10 +487,19 @@ class CreateKeywordViewModel
             startTagsLoad()
             genreSearch.loadCatalog()
             viewModelScope.launch { resolveEntry() }
+            viewModelScope.launch {
+                // 저장 버튼과 이탈 경고가 지금 입력으로 판정하도록 스토어에 미러링한다. 진입 판정 전 입력은 스토어가 버린다.
+                uiState.collect { state ->
+                    if (!state.isRestoring) storylineGenerationStore.updateKeyword(state.toKeywordSnapshot())
+                }
+            }
         }
 
         /** 진입 판정이 세션의 저장 위치를 정하고 저장해 둔 키워드를 되살린다. 새 제작은 새 ID 라 읽을 것이 없다. */
         private suspend fun resolveEntry() {
+            storylineGenerationStore.closeAbandonedKeywordStage()
+            // 앞 화면의 저장을 기다리는 사이 닫았으면 판정을 이어 가지 않는다.
+            if (isLeaving) return
             when (storylineGenerationStore.ensureRestored(resume, server)) {
                 FunnelEntryOutcome.FAILED -> {
                     dispatchEvent(CreateKeywordEvent.EntryFailedChanged(true))
@@ -528,8 +510,11 @@ class CreateKeywordViewModel
 
                 FunnelEntryOutcome.READY -> Unit
             }
+            entryResolved = true
             dispatchEvent(CreateKeywordEvent.EntryFailedChanged(false))
             storylineGenerationStore.takeRejectedKeyword()?.let { rejected ->
+                // 거절된 입력은 저장한 입력이 아니라 고칠 입력이라, 돌려받기 전의 빈 입력을 기준으로 둔다.
+                storylineGenerationStore.startKeywordDraft(baseline = uiState.value.toKeywordSnapshot(), stored = null)
                 dispatchEvent(CreateKeywordEvent.ContentRejected(rejected))
                 return
             }
@@ -540,9 +525,14 @@ class CreateKeywordViewModel
             }
             val snapshot = storylineGenerationStore.takeRestoredKeyword()
             if (snapshot != null) {
-                draftSaver.restored(snapshot)
+                // 화면에 옮긴 모양을 기준으로 둔다. 저장본에 없던 빈 섹션이 생겨도 저장하지 않은 변경으로 세지 않는다.
+                storylineGenerationStore.startKeywordDraft(
+                    baseline = snapshot.toKeywordUiState(uiState.value).toKeywordSnapshot(),
+                    stored = snapshot,
+                )
                 dispatchEvent(CreateKeywordEvent.SnapshotRestored(snapshot))
             } else {
+                storylineGenerationStore.startKeywordDraft(baseline = uiState.value.toKeywordSnapshot(), stored = null)
                 dispatchEvent(CreateKeywordEvent.RestoreFinished)
             }
         }
@@ -594,13 +584,21 @@ class CreateKeywordViewModel
                 // 무엇을 잃는지에 따라 경고 문구가 갈린다. 입력한 것도 저장한 것도 없으면 묻지 않고 나간다.
                 CreateKeywordIntent.LeaveFunnel -> {
                     if (isLeaving) return
-                    val saved = storylineGenerationStore.hasSavedDraft()
+                    // 미러링 수집이 UiState 보다 늦게 돌아도 지금 입력으로 가른다.
+                    if (!state.isRestoring) storylineGenerationStore.updateKeyword(state.toKeywordSnapshot())
+                    // 판정 중인 화면에는 입력이 없고, 스토어의 저장 상태는 걷힌 앞 화면의 것일 수 있다. 그 저장은 이탈이 기다린다.
                     val warning =
-                        when {
-                            state.hasUnsavedChanges && saved -> FunnelExitWarning.UNSAVED_CHANGES
-                            state.hasUnsavedChanges -> FunnelExitWarning.UNSAVED_INPUT
-                            saved -> FunnelExitWarning.SAVED_DRAFT
-                            else -> null
+                        if (isJudgingEntry) {
+                            null
+                        } else {
+                            val unsaved = storylineGenerationStore.draftSave.value.hasUnsavedChanges
+                            val saved = storylineGenerationStore.hasSavedDraft()
+                            when {
+                                unsaved && saved -> FunnelExitWarning.UNSAVED_CHANGES
+                                unsaved -> FunnelExitWarning.UNSAVED_INPUT
+                                saved -> FunnelExitWarning.SAVED_DRAFT
+                                else -> null
+                            }
                         }
                     if (warning != null) {
                         dispatchEvent(CreateKeywordEvent.ExitWarningChanged(warning))
@@ -684,10 +682,26 @@ class CreateKeywordViewModel
             state: CreateKeywordUiState,
         ) {
             when (intent) {
-                CreateKeywordIntent.SaveDraft -> draftSaver.save(notify = true)
-                CreateKeywordIntent.SaveDraftInBackground -> draftSaver.save(notify = false)
-                CreateKeywordIntent.RetryEntry -> if (state.entryFailed) resolveEntry()
-                is CreateKeywordIntent.ResolveDraftConflict -> draftSaver.resolveConflict(intent.overwrite, state)
+                // 버튼은 복원 중에도 눌리므로 복원이 화면에 반영될 때까지 기다렸다가 지금 입력을 스토어 저장에 넘긴다. 기다리지
+                // 않으면 아직 비어 있는 입력을 저장해 저장본을 지운다. 판정을 마치지 못했거나 생성을 시작했으면 저장하지 않는다.
+                CreateKeywordIntent.SaveDraft, CreateKeywordIntent.SaveDraftInBackground -> {
+                    val previous = saveRequest?.takeIf { it.isActive }
+                    saveRequest =
+                        viewModelScope.launch {
+                            previous?.join()
+                            val ready = uiState.first { !it.isRestoring || it.entryFailed }
+                            if (ready.isRestoring || ready.isGeneratingStorylines) return@launch
+                            storylineGenerationStore.updateKeyword(ready.toKeywordSnapshot())
+                            storylineGenerationStore.saveDraft(
+                                notify = intent == CreateKeywordIntent.SaveDraft,
+                                onSaved = trackDraftSaved,
+                            )
+                        }
+                }
+
+                CreateKeywordIntent.RetryEntry -> if (state.entryFailed && !entryResolved) resolveEntry()
+                is CreateKeywordIntent.ResolveDraftConflict ->
+                    storylineGenerationStore.resolveConflict(intent.overwrite, onSaved = trackDraftSaved)
             }
         }
 
@@ -699,8 +713,9 @@ class CreateKeywordViewModel
          */
         private suspend fun leaveFunnel() {
             isLeaving = true
-            // 저장은 취소하지 않고 끝날 때까지 기다린다 — 쓰기를 끊으면 무엇이 남았는지 알 수 없다.
-            draftSaver.join()
+            // 복원을 기다리던 저장 요청이 스토어에 넘어간 뒤 떠난다. 넘어간 저장은 스토어가 이탈 전에 기다린다.
+            // 판정 중이면 요청이 넘길 입력이 없고 판정도 더 잇지 않아 요청이 풀리지 않으므로 버린다.
+            if (isJudgingEntry) saveRequest?.cancel() else saveRequest?.join()
             storylineGenerationStore.leaveFunnel()
             dispatchEffect(CreateKeywordEffect.ExitFunnel)
         }
@@ -714,8 +729,9 @@ class CreateKeywordViewModel
             dispatchEvent(CreateKeywordEvent.GenerateAttempted)
             if (!state.canGenerateStorylines) return
             if (state.isGeneratingStorylines) return
-            // 진행 중 KeywordDraft 쓰기가 요청 직전 Generating 레코드를 늦게 덮지 않게 먼저 합류한다.
-            draftSaver.join()
+            // 진행 중인 키워드 저장이 끝나 정해진 서버 버전을 생성 요청 기록에 싣는다. 앞 버전이 실리면 그 기록으로 복구한 뒤의 저장이 충돌한다.
+            saveRequest?.join()
+            storylineGenerationStore.awaitDraftSave()
             dispatchEvent(CreateKeywordEvent.StorylineGenerationStarted)
             analytics.track(AnalyticsEvent.StoryGenerationRequested)
             val characterTags =

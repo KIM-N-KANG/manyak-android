@@ -81,13 +81,9 @@ class GeneralStoryViewModel
         private var saveJob: Job? = null
         private var saveLockJob: Job? = null
         private var loadJob: Job? = null
-        private var acceptedId: String? = null
-        private var acceptanceRecorded = true
-        private var waitingReview: GeneralStoryEditor? = null
-        private var closeAfterAcceptanceRecord = false
 
-        /** 화면이 결과를 기다리는 검수 회차의 시작 시각. 결과나 시간 초과를 받으면 비워 다시 조회하지 않는다. */
-        private var reviewStartedAt: Long? = null
+        /** 쓰기 코루틴이 곧바로 읽어야 해서 상태에 싣지 않고 여기에 둔다. 화면에는 이벤트로 알린다. */
+        private var accepted: GeneralAcceptance? = null
         private var validated = false
         private val touched = mutableSetOf<GeneralFieldTarget>()
         private val imagesToRelease = mutableMapOf<String, GeneralStoryImage>()
@@ -178,7 +174,7 @@ class GeneralStoryViewModel
                     state.savedForm == null &&
                     state.submission == null &&
                     state.submittedForm == null &&
-                    acceptedId == null &&
+                    accepted == null &&
                     state.uploading.isEmpty()
             if ((unchangedEdit || nothingToLose) && writeJob?.isActive != true) {
                 dispatchEffect(GeneralEditorEffect.Close)
@@ -188,15 +184,16 @@ class GeneralStoryViewModel
         }
 
         private fun retry() {
-            if (uiState.value.acceptanceRecordFailed && entry is GeneralEditorEntry.Draft) {
+            if (uiState.value.submitStatus == GeneralSubmitStatus.RECORD_FAILED && entry is GeneralEditorEntry.Draft) {
                 if (writeJob?.isActive == true) return
                 writeJob =
                     writeScope.launch {
-                        withEditorAuth(Unit) { work -> recordAcceptance(work, entry.draftId, checkNotNull(acceptedId)) }
-                        if (acceptanceRecorded) {
-                            waitingReview?.let { reviewFinished(checkNotNull(acceptedId), it) }
-                            if (closeAfterAcceptanceRecord) effectIfAlive(GeneralEditorEffect.Close)
-                        }
+                        val deferred =
+                            withEditorAuth(null) { work ->
+                                recordAcceptance(work, entry.draftId, checkNotNull(accepted).submissionId)
+                            } ?: return@launch
+                        deferred.heldResult?.let { reviewFinished(checkNotNull(accepted).submissionId, it) }
+                        if (deferred.closeWhenRecorded) effectIfAlive(GeneralEditorEffect.Close)
                     }
             } else {
                 load()
@@ -234,8 +231,7 @@ class GeneralStoryViewModel
             val draftId = entry.draftId
             val submissionId = drafts.acceptedSubmissionId(draftId)
             if (submissionId != null) {
-                acceptedId = submissionId
-                acceptanceRecorded = false
+                accepted = GeneralAcceptance(submissionId, GeneralAcceptance.Record.Pending())
                 recordAcceptance(work, draftId, submissionId)
                 loadRemote(repository.submission(submissionId), restoringAccepted = true)
             } else {
@@ -271,7 +267,8 @@ class GeneralStoryViewModel
             editor: GeneralStoryEditor,
             restoringAccepted: Boolean,
         ) {
-            acceptedId = editor.submission?.id
+            // 다시 연 초안의 제출본이면 앞서 시작한 접수 기록을 이어 간다.
+            accepted = editor.submission?.let { accepted?.copy(submissionId = it.id) ?: GeneralAcceptance(it.id) }
             if (!isEdit && editor.submission?.status == "APPROVED") {
                 editor.storyId?.let { dispatchEffect(GeneralEditorEffect.Approved(it)) }
                 return
@@ -294,7 +291,9 @@ class GeneralStoryViewModel
             val form = edit?.form ?: restoreGeneralStoryForm(editor.content)
             initialForm = form
             retainImages(form)
-            if (restoringAccepted && editor.submission?.status == "PENDING") reviewStartedAt = clock.now()
+            if (restoringAccepted && editor.submission?.status == "PENDING") {
+                accepted = accepted?.copy(reviewStartedAt = clock.now())
+            }
             dispatchEvent(GeneralEditorEvent.Loaded(form, submission = editor.submission))
             editor.submission?.takeIf { it.canResubmit }?.let { showReview(it, form) }
         }
@@ -352,7 +351,8 @@ class GeneralStoryViewModel
                     overwriteVersion?.let { draft.version = it }
                     val state = uiState.value
                     // 백그라운드 저장은 마지막으로 저장한 내용과 같으면 다시 쓰지 않는다.
-                    if (!canSaveGeneralDraft(state, acceptedId, draft.savedForm.takeUnless { showToast })) return@launch
+                    val unchangedFrom = draft.savedForm.takeUnless { showToast }
+                    if (!canSaveGeneralDraft(state, accepted?.submissionId, unchangedFrom)) return@launch
                     val form = state.form
                     saveLockJob?.cancel()
                     updateIfAlive(GeneralEditorEvent.Saving(true))
@@ -431,7 +431,7 @@ class GeneralStoryViewModel
                                 val content = buildGeneralStoryContent(form)
                                 // 접수와 함께 서버가 이 임시 저장본을 지우도록 초안 ID를 함께 보낸다.
                                 val draftId = (entry as? GeneralEditorEntry.Draft)?.draftId
-                                acceptedId?.let { repository.resubmit(it, content, draftId) }
+                                accepted?.let { repository.resubmit(it.submissionId, content, draftId) }
                                     ?: repository.submit(content, draftId)
                             }
                         if (!gate.isCurrentGeneration(generation)) return@withEditorAuth
@@ -454,11 +454,11 @@ class GeneralStoryViewModel
 
         private suspend fun writeFailed(requestStarted: Boolean) {
             when {
-                acceptedId != null && !acceptanceRecorded -> {
+                accepted?.recorded == false -> {
                     updateIfAlive(GeneralEditorEvent.AcceptanceRecord(true))
                     message(GeneralEditorMessage.DRAFT_FAILED)
                 }
-                requestStarted && acceptedId == null && !isEdit -> markUncertain()
+                requestStarted && accepted == null && !isEdit -> markUncertain()
                 else -> message(failureMessage())
             }
         }
@@ -470,16 +470,23 @@ class GeneralStoryViewModel
         ) {
             when (result) {
                 is GeneralStorySaveResult.Accepted -> {
-                    acceptedId = result.submissionId
-                    acceptanceRecorded = entry !is GeneralEditorEntry.Draft
-                    reviewStartedAt = clock.now()
-                    trackAccepted(result.submissionId, form)
-                    updateIfAlive(
-                        GeneralEditorEvent.Submission(GeneralSubmission(result.submissionId, "PENDING"), form),
-                    )
+                    val id = result.submissionId
+                    accepted =
+                        GeneralAcceptance(
+                            id,
+                            if (entry is GeneralEditorEntry.Draft) {
+                                GeneralAcceptance.Record.Pending()
+                            } else {
+                                GeneralAcceptance.Record.Done
+                            },
+                            reviewStartedAt = clock.now(),
+                        )
+                    trackAccepted(id, form)
+                    updateIfAlive(GeneralEditorEvent.Submission(GeneralSubmission(id, "PENDING"), form))
                     message(GeneralEditorMessage.REVIEWING)
-                    if (entry is GeneralEditorEntry.Draft) recordAcceptance(work, entry.draftId, result.submissionId)
-                    if (acceptanceRecorded) waitingReview?.let { reviewFinished(result.submissionId, it) }
+                    if (entry is GeneralEditorEntry.Draft) {
+                        recordAcceptance(work, entry.draftId, id)?.heldResult?.let { reviewFinished(id, it) }
+                    }
                 }
                 is GeneralStorySaveResult.Updated -> {
                     analytics.track(AnalyticsEvent.StoryEditCompleted((entry as GeneralEditorEntry.Edit).storyId))
@@ -489,14 +496,15 @@ class GeneralStoryViewModel
             }
         }
 
+        /** 남기면 그동안 미룬 결과와 닫기 요청을 돌려주고, 끝내 남기지 못하면 null 을 돌려준다. */
         private suspend fun recordAcceptance(
             work: AuthWork,
             draftId: String,
             submissionId: String,
-        ) {
+        ): GeneralAcceptance.Record.Pending? {
             repeat(ACCEPTANCE_WRITE_ATTEMPTS) { attempt ->
-                if (!gate.isCurrentGeneration(generation)) return
-                acceptanceRecorded =
+                if (!gate.isCurrentGeneration(generation)) return null
+                val recorded =
                     try {
                         gate.commit(work) { drafts.markAccepted(draftId, submissionId) } == true
                     } catch (cancelled: CancellationException) {
@@ -504,14 +512,17 @@ class GeneralStoryViewModel
                     } catch (_: Exception) {
                         false
                     }
-                if (acceptanceRecorded) {
+                if (recorded) {
+                    val deferred = accepted?.record as? GeneralAcceptance.Record.Pending
+                    accepted = accepted?.copy(record = GeneralAcceptance.Record.Done)
                     updateIfAlive(GeneralEditorEvent.AcceptanceRecord(false))
-                    return
+                    return deferred ?: GeneralAcceptance.Record.Pending()
                 }
                 if (attempt < ACCEPTANCE_WRITE_ATTEMPTS - 1) delay(ACCEPTANCE_RETRY_MS)
             }
             updateIfAlive(GeneralEditorEvent.AcceptanceRecord(true))
             message(GeneralEditorMessage.DRAFT_FAILED)
+            return null
         }
 
         private suspend fun updateStory(
@@ -557,7 +568,7 @@ class GeneralStoryViewModel
         }
 
         private suspend fun markUncertain() {
-            updateIfAlive(GeneralEditorEvent.Uncertain(true))
+            updateIfAlive(GeneralEditorEvent.Uncertain)
             message(GeneralEditorMessage.SUBMIT_UNKNOWN)
         }
 
@@ -570,7 +581,7 @@ class GeneralStoryViewModel
                 )
             }
             val server = error as? DomainError.Server
-            if (!isEdit && acceptedId == null && isUncertainGeneralSubmission(error)) {
+            if (!isEdit && accepted == null && isUncertainGeneralSubmission(error)) {
                 markUncertain()
                 return
             }
@@ -597,7 +608,7 @@ class GeneralStoryViewModel
                 .map { it.submission?.takeIf { item -> item.status == "PENDING" }?.id }
                 .distinctUntilChanged()
                 .collectLatest { id ->
-                    val started = reviewStartedAt
+                    val started = accepted?.reviewStartedAt
                     if (id == null || started == null) return@collectLatest
                     // 화면이 보이며 결과를 기다리는 동안은 같은 제출본의 검수 완료 알림을 띄우지 않는다.
                     reviewWatch.watching(id) {
@@ -621,7 +632,7 @@ class GeneralStoryViewModel
          * 승인 뒤 채팅 생성은 멱등하지 않아 다시 보내면 채팅이 하나 더 생긴다.
          */
         private fun settleReview(block: suspend () -> Unit) {
-            reviewStartedAt = null
+            accepted = accepted?.copy(reviewStartedAt = null)
             writeScope.launch { block() }
         }
 
@@ -629,7 +640,12 @@ class GeneralStoryViewModel
             if (!gate.isCurrentGeneration(generation)) return
             if (!isEdit) analytics.track(AnalyticsEvent.GeneralCreateReviewResultShown(id, "timeout"))
             message(if (isEdit) GeneralEditorMessage.TIMEOUT_EDIT else GeneralEditorMessage.TIMEOUT_CREATE)
-            if (acceptanceRecorded) dispatchEffect(GeneralEditorEffect.Close) else closeAfterAcceptanceRecord = true
+            val record = accepted?.record
+            if (record is GeneralAcceptance.Record.Pending) {
+                accepted = accepted?.copy(record = record.copy(closeWhenRecorded = true))
+            } else {
+                dispatchEffect(GeneralEditorEffect.Close)
+            }
         }
 
         private suspend fun reviewFinished(
@@ -637,11 +653,11 @@ class GeneralStoryViewModel
             editor: GeneralStoryEditor,
         ) {
             if (!gate.isCurrentGeneration(generation)) return
-            if (!acceptanceRecorded) {
-                waitingReview = editor
+            val record = accepted?.record
+            if (record is GeneralAcceptance.Record.Pending) {
+                accepted = accepted?.copy(record = record.copy(heldResult = editor))
                 return
             }
-            waitingReview = null
             val submission = editor.submission ?: return
             reviewWatch.shown(id, submission.status)
             if (!isEdit) {
@@ -719,7 +735,7 @@ class GeneralStoryViewModel
                 writeJob?.join()
                 // 서버 초안의 미리보기는 다시 열 때 서버 URL로 받으므로 기기 안 저장본이 남은 경우만 파일을 둔다.
                 val retained =
-                    if (acceptedId != null && acceptanceRecorded) {
+                    if (accepted?.recorded == true) {
                         emptySet()
                     } else {
                         draft?.localImagePaths.orEmpty()
@@ -731,6 +747,28 @@ class GeneralStoryViewModel
 
 internal fun GeneralStoryForm.localImages(): List<GeneralStoryImage> =
     (listOfNotNull(cover) + supporting.mapNotNull { it.image }).filter { it.localPath != null }
+
+/**
+ * 서버가 접수한 제출본. 초안에서 등록하면 접수 사실을 기기에 남겨야 다시 열 때 같은 제출본을 이어 보므로,
+ * 남기기 전에 받은 검수 결과와 시간 초과 뒤 닫기는 남긴 뒤로 미룬다.
+ */
+private data class GeneralAcceptance(
+    val submissionId: String,
+    val record: Record = Record.Done,
+    /** 화면이 결과를 기다리는 검수 회차의 시작 시각. 결과나 시간 초과를 받으면 비워 다시 조회하지 않는다. */
+    val reviewStartedAt: Long? = null,
+) {
+    val recorded: Boolean get() = record == Record.Done
+
+    sealed interface Record {
+        data object Done : Record
+
+        data class Pending(
+            val heldResult: GeneralStoryEditor? = null,
+            val closeWhenRecorded: Boolean = false,
+        ) : Record
+    }
+}
 
 /** [unchangedFrom]과 같은 폼은 저장할 것이 없다고 본다. */
 internal fun canSaveGeneralDraft(

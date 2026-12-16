@@ -4,6 +4,8 @@ import app.manyak.common.domain.error.DomainResult
 import app.manyak.create.data.database.FakePendingStoryCreationDao
 import app.manyak.create.data.database.PendingStoryCreationRoomStore
 import app.manyak.create.entity.CreationRequestSnapshot
+import app.manyak.create.entity.KeywordCharacterSnapshot
+import app.manyak.create.entity.KeywordDraftSnapshot
 import app.manyak.create.entity.PendingStoryCreation
 import app.manyak.create.testing.FakeSimpleDraftStore
 import app.manyak.create.testing.FakeStoryCompletionSubmitter
@@ -171,4 +173,77 @@ class StorylineGenerationAccountSwitchTest {
 
             assertTrue(dao.rows.isEmpty())
         }
+
+    @Test
+    fun `키워드 저장을 요청한 뒤 회원이 바뀌면 기기 안 키워드 초안을 쓰지 않는다`() =
+        runTest {
+            val profile = FakeUserProfileRepository(sampleProfile("user-a"))
+            val dao = FakePendingStoryCreationDao()
+            val pendingStore = PendingStoryCreationRoomStore(dao, profile, StandardTestDispatcher(testScheduler))
+            val before = keyword("홍길동")
+            pendingStore.write(TEST_DRAFT_ID, PendingStoryCreation.KeywordDraft(before), "user-a")
+            val store =
+                StorylineGenerationStore(
+                    FakeStoryCreationRepository(),
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            store.ensureRestored(resume = true)
+            store.startKeywordDraft(baseline = before, stored = store.takeRestoredKeyword())
+            // 입력을 모두 지워 저장하면 행은 지워지고 세션은 기기 안 세션으로 남는다.
+            store.updateKeyword(keyword(""))
+            store.saveDraft()
+            advanceUntilIdle()
+            assertTrue(dao.rows.isEmpty())
+
+            store.updateKeyword(keyword("임꺽정"))
+            store.saveDraft()
+            profile.profile.value = sampleProfile("user-b")
+            advanceUntilIdle()
+
+            assertTrue(dao.rows.isEmpty())
+        }
+
+    @Test
+    fun `스토리라인 서버 저장을 기다리는 사이 회원이 바뀌면 이어 둔 저장은 보내지 않는다`() =
+        runTest {
+            val profile = FakeUserProfileRepository(sampleProfile("user-a"))
+            val dao = FakePendingStoryCreationDao()
+            val pendingStore = PendingStoryCreationRoomStore(dao, profile, StandardTestDispatcher(testScheduler))
+            val server = FakeSimpleDraftStore()
+            val store =
+                StorylineGenerationStore(
+                    FakeStoryCreationRepository(),
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    server,
+                ).bind(TEST_DRAFT_ID)
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            server.gate = gate
+            store.markStorylineSelected(0)
+            store.saveDraft()
+            runCurrent()
+            store.markStorylineSelected(1)
+            store.saveDraft()
+
+            profile.profile.value = sampleProfile("user-b")
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, server.saves.size)
+        }
+
+    private fun keyword(name: String): KeywordDraftSnapshot =
+        KeywordDraftSnapshot(
+            selectedGenreTagIds = emptyList(),
+            customGenreTags = emptyList(),
+            protagonist = KeywordCharacterSnapshot(name, null, emptyList(), emptyList()),
+            supportingCharacters = emptyList(),
+        )
 }
