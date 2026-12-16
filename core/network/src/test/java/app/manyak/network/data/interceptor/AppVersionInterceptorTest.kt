@@ -3,10 +3,7 @@ package app.manyak.network.data.interceptor
 import app.manyak.network.data.api.HEADER_APP_VERSION
 import app.manyak.network.data.di.DataLayerConfig
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -45,7 +42,7 @@ class AppVersionInterceptorTest {
             .addInterceptor(AppVersionInterceptor(config(appVersion = "1.0.2")))
             .addInterceptor { chain ->
                 sent += chain.request().headers(HEADER_APP_VERSION).singleOrNull()
-                respondOk(chain.request())
+                fixtureResponse(chain.request())
             }.build()
             .newCall(request)
             .execute()
@@ -59,14 +56,4 @@ class AppVersionInterceptorTest {
             appVersion = appVersion,
             webBaseUrl = "https://fixture.invalid",
         )
-
-    private fun respondOk(request: Request): Response =
-        Response
-            .Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("fixture")
-            .body("fixture".toResponseBody())
-            .build()
 }

@@ -3,10 +3,7 @@ package app.manyak.network.data.interceptor
 import app.manyak.network.data.api.HEADER_SESSION_ID
 import app.manyak.network.domain.SessionIdAccess
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -21,15 +18,7 @@ class SessionIdInterceptorTest {
                 .addInterceptor(SessionIdInterceptor(SessionIdAccess { session }))
                 .addInterceptor { chain ->
                     sent += chain.request().headers(HEADER_SESSION_ID)
-                    Response
-                        .Builder()
-                        .request(
-                            chain.request(),
-                        ).protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("".toResponseBody())
-                        .build()
+                    fixtureResponse(chain.request(), body = "")
                 }.build()
         val request =
             Request
