@@ -69,6 +69,25 @@ class MyViewModelTest {
             assertEquals(1, fixture.profileRepository.refreshCount)
         }
 
+    /** 갱신 응답을 기다리는 동안에도 테마 전환 같은 다음 입력은 바로 처리된다. */
+    @Test
+    fun `프로필을 다시 읽는 동안에도 테마 전환을 처리한다`() =
+        runTest {
+            val fixture = fixture()
+            val gate = CompletableDeferred<Unit>()
+            fixture.profileRepository.refreshGate = gate
+
+            fixture.viewModel.onIntent(MyIntent.Refresh)
+            fixture.viewModel.onIntent(MyIntent.CycleTheme)
+            advanceUntilIdle()
+
+            assertTrue(fixture.viewModel.uiState.value.isRefreshingProfile)
+            assertEquals(listOf(ThemeMode.SYSTEM.next()), fixture.theme.savedModes)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(false, fixture.viewModel.uiState.value.isRefreshingProfile)
+        }
+
     /** 재인증이 현재 제공자로 진행된다는 예고가 확인의 핵심이라 버튼만으로 시작하지 않는다. */
     @Test
     fun `연동 버튼은 확인 다이얼로그만 연다`() =
@@ -195,6 +214,7 @@ class MyViewModelTest {
     private class Fixture(
         val profileRepository: FakeUserProfileRepository,
         val accountLink: FakeAccountLinkRepository,
+        val theme: FakeThemePreferenceRepository,
         val viewModel: MyViewModel,
     )
 
@@ -214,14 +234,16 @@ class MyViewModelTest {
     private fun fixture(): Fixture {
         val profileRepository = FakeUserProfileRepository()
         val accountLink = FakeAccountLinkRepository()
+        val theme = FakeThemePreferenceRepository()
         return Fixture(
             profileRepository = profileRepository,
             accountLink = accountLink,
+            theme = theme,
             viewModel =
                 MyViewModel(
                     FakeSessionRepository(),
                     profileRepository,
-                    FakeThemePreferenceRepository(),
+                    theme,
                     accountLink,
                     NoOpAnalytics,
                 ),
@@ -250,12 +272,16 @@ private class FakeUserProfileRepository : UserProfileRepository {
     var refreshCount: Int = 0
         private set
 
+    /** 응답 대기 중의 입력 처리를 검증할 때만 채운다. */
+    var refreshGate: CompletableDeferred<Unit>? = null
+
     private val cached = MutableStateFlow<UserProfile?>(sampleProfile())
 
     override val profile: StateFlow<UserProfile?> = cached.asStateFlow()
 
     override suspend fun refresh(): DomainResult<UserProfile> {
         refreshCount++
+        refreshGate?.await()
         val refreshed = sampleProfile()
         cached.value = refreshed
         return DomainResult.Success(refreshed)
@@ -277,9 +303,13 @@ private class FakeSessionRepository : SessionRepository {
 }
 
 private class FakeThemePreferenceRepository : ThemePreferenceRepository {
+    val savedModes = mutableListOf<ThemeMode>()
+
     override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
 
-    override suspend fun setThemeMode(mode: ThemeMode) = Unit
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        savedModes += mode
+    }
 }
 
 private fun sampleProfile(): UserProfile =

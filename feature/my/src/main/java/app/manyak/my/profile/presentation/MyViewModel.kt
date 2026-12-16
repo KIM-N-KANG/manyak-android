@@ -115,6 +115,9 @@ class MyViewModel
          */
         private var accountLinkJob: Job? = null
 
+        /** 진행 중인 화면 진입 갱신. 응답을 기다리는 동안 테마 전환과 로그아웃이 밀리지 않게 루프 밖에서 돈다. */
+        private var refreshJob: Job? = null
+
         init {
             analytics.track(AnalyticsEvent.AccountViewed)
             viewModelScope.launch {
@@ -165,10 +168,11 @@ class MyViewModel
          *
          * 다만 같은 요청이 구성 변경(회전·다크 모드)으로도 오므로 방금 읽었으면 건너뛴다.
          */
-        private suspend fun refreshProfileIfStale() {
+        private fun refreshProfileIfStale() {
+            if (refreshJob?.isActive == true) return
             val lastRefresh = lastRefreshMark
             if (lastRefresh != null && lastRefresh.elapsedNow() < REFRESH_MIN_INTERVAL) return
-            refreshProfile()
+            refreshJob = viewModelScope.launch { refreshProfile() }
         }
 
         /** 실패는 캐시된 값을 그대로 두는 것으로 흡수한다. 세션 상태를 바꾸지 않는다. */

@@ -1,12 +1,15 @@
 package app.manyak.my.withdrawal.presentation
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.viewModelScope
 import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.auth.domain.SessionRepository
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import app.manyak.my.R as MyR
 
@@ -78,6 +81,8 @@ class WithdrawalViewModel
         private val sessionRepository: SessionRepository,
         private val analytics: Analytics,
     ) : MviViewModel<WithdrawalIntent, WithdrawalUiState, WithdrawalEvent, WithdrawalEffect>(WithdrawalUiState()) {
+        private var withdrawJob: Job? = null
+
         init {
             analytics.track(AnalyticsEvent.WithdrawalViewed)
         }
@@ -113,18 +118,22 @@ class WithdrawalViewModel
             }
 
         private suspend fun withdraw() {
+            if (withdrawJob?.isActive == true) return
             val state = uiState.value
             if (state.isWithdrawing || !state.canWithdraw) return
             dispatchEvent(WithdrawalEvent.WithdrawStarted)
-            // 성공하면 진행 표시를 내리지 않는다 — 세션 종료가 이 화면을 걷어낼 때까지 잠긴 채로 둔다.
-            when (sessionRepository.withdraw()) {
-                // 종료 정리가 프로필을 비워 식별자를 떼기 전에 보낸다. 늦으면 익명 탈퇴로 남는다.
-                is DomainResult.Success -> analytics.track(AnalyticsEvent.WithdrawalCompleted)
+            withdrawJob =
+                viewModelScope.launch {
+                    // 성공하면 진행 표시를 내리지 않는다 — 세션 종료가 이 화면을 걷어낼 때까지 잠긴 채로 둔다.
+                    when (sessionRepository.withdraw()) {
+                        // 종료 정리가 프로필을 비워 식별자를 떼기 전에 보낸다. 늦으면 익명 탈퇴로 남는다.
+                        is DomainResult.Success -> analytics.track(AnalyticsEvent.WithdrawalCompleted)
 
-                is DomainResult.Failure -> {
-                    dispatchEvent(WithdrawalEvent.WithdrawFailed)
-                    dispatchEffect(WithdrawalEffect.Failed)
+                        is DomainResult.Failure -> {
+                            dispatchEvent(WithdrawalEvent.WithdrawFailed)
+                            dispatchEffect(WithdrawalEffect.Failed)
+                        }
+                    }
                 }
-            }
         }
     }

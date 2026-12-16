@@ -5,6 +5,7 @@ import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.my.feedback.domain.FeedbackRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -123,6 +124,27 @@ class FeedbackViewModelTest {
             assertEquals("채팅이 조금 느려요", viewModel.uiState.value.body)
             assertTrue(!viewModel.uiState.value.isSubmitting)
         }
+
+    /** 버튼이 잠기기 전에 두 번 눌러도 한 번만 보내고, 비워진 입력으로 빈 내용 오류를 내지 않는다. */
+    @Test
+    fun `전송을 연달아 눌러도 한 번만 보낸다`() =
+        runTest {
+            val repository = FakeFeedbackRepository()
+            val gate = CompletableDeferred<Unit>()
+            repository.gate = gate
+            val viewModel = FeedbackViewModel(repository, NoOpAnalytics)
+            viewModel.onIntent(FeedbackIntent.BodyChanged("채팅이 조금 느려요"))
+            advanceUntilIdle()
+
+            viewModel.onIntent(FeedbackIntent.Submit)
+            viewModel.onIntent(FeedbackIntent.Submit)
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, repository.submitCount)
+            assertNull(viewModel.uiState.value.bodyErrorRes)
+        }
 }
 
 private class FakeFeedbackRepository(
@@ -134,12 +156,15 @@ private class FakeFeedbackRepository(
     var lastEmail: String? = null
         private set
 
+    var gate: CompletableDeferred<Unit>? = null
+
     override suspend fun submitFeedback(
         body: String,
         email: String?,
     ): DomainResult<Unit> {
         submitCount++
         lastEmail = email
+        gate?.await()
         return result
     }
 }

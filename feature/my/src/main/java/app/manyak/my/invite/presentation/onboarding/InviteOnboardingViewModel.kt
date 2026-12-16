@@ -12,6 +12,7 @@ import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.my.invite.domain.InviteOnboardingRepository
 import app.manyak.my.invite.domain.InviteRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import app.manyak.my.R as MyR
@@ -82,6 +83,8 @@ class InviteOnboardingViewModel
     ) : MviViewModel<InviteOnboardingIntent, InviteOnboardingUiState, InviteOnboardingEvent, InviteOnboardingEffect>(
             InviteOnboardingUiState(),
         ) {
+        private var submitJob: Job? = null
+
         init {
             viewModelScope.launch {
                 onboardingRepository.pending.collect { pending ->
@@ -101,6 +104,8 @@ class InviteOnboardingViewModel
 
                 InviteOnboardingIntent.Submit -> submit()
                 InviteOnboardingIntent.Skip -> {
+                    // 등록 중에는 건너뛰기 버튼이 잠긴다. 잠기기 전에 들어온 누름도 같은 규칙으로 무시한다.
+                    if (submitJob?.isActive == true) return
                     analytics.track(AnalyticsEvent.InviteOnboardingSkipped)
                     if (!dismiss()) dispatchEffect(InviteOnboardingEffect.DismissFailed)
                 }
@@ -121,8 +126,9 @@ class InviteOnboardingViewModel
             }
 
         private suspend fun submit() {
+            if (submitJob?.isActive == true) return
             val state = uiState.value
-            if (state.isSubmitting || state.dismissed) return
+            if (state.dismissed) return
             val code = state.code.trim()
             if (code.isEmpty()) {
                 dispatchEvent(InviteOnboardingEvent.SubmitFailed(MyR.string.invite_code_error_empty))
@@ -130,24 +136,27 @@ class InviteOnboardingViewModel
             }
             dispatchEvent(InviteOnboardingEvent.SubmitStarted)
             analytics.track(AnalyticsEvent.InviteCodeSubmitted(InviteCodeSource.ONBOARDING))
-            when (val result = inviteRepository.redeemInviteCode(code)) {
-                is DomainResult.Success -> {
-                    analytics.track(AnalyticsEvent.InviteCodeSucceeded(InviteCodeSource.ONBOARDING))
-                    // 잔액 정본은 프로필이라 지급액을 더하지 않고 다시 읽는다.
-                    userProfileRepository.refresh()
-                    dispatchEffect(InviteOnboardingEffect.Redeemed(closeFailed = !dismiss()))
-                }
+            submitJob =
+                viewModelScope.launch {
+                    when (val result = inviteRepository.redeemInviteCode(code)) {
+                        is DomainResult.Success -> {
+                            analytics.track(AnalyticsEvent.InviteCodeSucceeded(InviteCodeSource.ONBOARDING))
+                            // 잔액 정본은 프로필이라 지급액을 더하지 않고 다시 읽는다.
+                            userProfileRepository.refresh()
+                            dispatchEffect(InviteOnboardingEffect.Redeemed(closeFailed = !dismiss()))
+                        }
 
-                is DomainResult.Failure -> {
-                    analytics.track(
-                        AnalyticsEvent.InviteCodeFailed(
-                            InviteCodeSource.ONBOARDING,
-                            result.error.inviteCodeErrorType(),
-                        ),
-                    )
-                    dispatchEvent(InviteOnboardingEvent.SubmitFailed(result.error.inviteCodeMessageRes()))
+                        is DomainResult.Failure -> {
+                            analytics.track(
+                                AnalyticsEvent.InviteCodeFailed(
+                                    InviteCodeSource.ONBOARDING,
+                                    result.error.inviteCodeErrorType(),
+                                ),
+                            )
+                            dispatchEvent(InviteOnboardingEvent.SubmitFailed(result.error.inviteCodeMessageRes()))
+                        }
+                    }
                 }
-            }
         }
 
         private suspend fun dismiss(): Boolean {
