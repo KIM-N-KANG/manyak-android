@@ -179,7 +179,7 @@ class LegalConsentViewModel
                         // 조회를 기다리지 않는다 — 기다리면 그 사이의 로그아웃·재로그인이 접혀 새 회원을 판정하지 못한다.
                         loadJob?.cancel()
                         when (subject) {
-                            ConsentSubject.Member -> loadJob = launch { load() }
+                            ConsentSubject.Member -> reload()
                             is ConsentSubject.Signup -> dispatchEvent(LegalConsentEvent.SignupRequired(subject.signup))
                             ConsentSubject.None -> dispatchEvent(LegalConsentEvent.Reset)
                         }
@@ -195,7 +195,8 @@ class LegalConsentViewModel
                 LegalConsentIntent.ToggleMarketing ->
                     if (state.offersMarketing) setChecked(state, state.checked, !state.marketingOptIn)
                 LegalConsentIntent.Submit -> submit(state)
-                LegalConsentIntent.Retry -> if (state.phase == LegalConsentPhase.LOAD_FAILED) load()
+                LegalConsentIntent.Retry ->
+                    if (state.phase == LegalConsentPhase.LOAD_FAILED && loadJob?.isActive != true) reload()
                 is LegalConsentIntent.OpenDocument -> openDocument(state, intent.document)
                 LegalConsentIntent.CloseDocument -> dispatchEvent(LegalConsentEvent.DocumentChanged(null))
                 LegalConsentIntent.Abandon -> abandon(state)
@@ -255,19 +256,24 @@ class LegalConsentViewModel
                 else -> state
             }
 
-        private suspend fun load() {
-            dispatchEvent(LegalConsentEvent.Loading)
-            when (val result = consentRepository.get()) {
-                is DomainResult.Success -> dispatchEvent(LegalConsentEvent.Loaded(result.value))
-                is DomainResult.Failure ->
-                    dispatchEvent(
-                        if (result.error == DomainError.AccountSuspended) {
-                            LegalConsentEvent.Forbidden
-                        } else {
-                            LegalConsentEvent.LoadFailed
-                        },
-                    )
-            }
+        /** 조회는 Intent 루프 밖에서 돌린다. 기다리는 동안에도 뒤로가기가 바로 로그아웃을 시작해야 한다. */
+        private fun reload() {
+            loadJob?.cancel()
+            loadJob =
+                viewModelScope.launch {
+                    dispatchEvent(LegalConsentEvent.Loading)
+                    when (val result = consentRepository.get()) {
+                        is DomainResult.Success -> dispatchEvent(LegalConsentEvent.Loaded(result.value))
+                        is DomainResult.Failure ->
+                            dispatchEvent(
+                                if (result.error == DomainError.AccountSuspended) {
+                                    LegalConsentEvent.Forbidden
+                                } else {
+                                    LegalConsentEvent.LoadFailed
+                                },
+                            )
+                    }
+                }
         }
 
         private suspend fun toggle(
@@ -324,7 +330,7 @@ class LegalConsentViewModel
                         dispatchEvent(LegalConsentEvent.Forbidden)
                     } else if (result.error.isVersionMismatch()) {
                         dispatchEvent(LegalConsentEvent.SubmitFailed(LegalConsentNotice.VERSION_MISMATCH))
-                        load()
+                        reload()
                     } else {
                         dispatchEvent(LegalConsentEvent.SubmitFailed(LegalConsentNotice.RETRYABLE))
                     }
@@ -352,6 +358,8 @@ class LegalConsentViewModel
         private suspend fun abandon(state: LegalConsentUiState) {
             if (state.isLocked) return
             if (state.isSignup) return signupRepository.cancelSignup()
+            // 로그아웃 뒤에 늦게 온 조회 결과가 시트를 다시 띄우지 않게 한다.
+            loadJob?.cancel()
             dispatchEvent(LegalConsentEvent.LoggingOut)
             sessionRepository.signOut()
         }

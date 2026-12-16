@@ -13,6 +13,7 @@ import app.manyak.common.entity.consent.RequiredConsent
 import app.manyak.legal.consent.domain.ConsentRepository
 import app.manyak.legal.consent.entity.ConsentStatus
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +68,44 @@ class LegalConsentViewModelTest {
 
             assertEquals(LegalConsentPhase.REQUIRED, viewModel.uiState.value.phase)
             assertEquals(2, consents.getCount)
+        }
+
+    @Test
+    fun `재조회를 기다리는 동안 뒤로가기를 누르면 바로 로그아웃하고 늦은 응답은 시트를 띄우지 않는다`() =
+        runTest {
+            val session = FakeSession()
+            val consents = FakeConsents(ALL_REQUIRED, getResults = mutableListOf(NETWORK_FAILURE))
+            val viewModel = consentViewModel(consents, session)
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            consents.getGate = gate
+
+            viewModel.onIntent(LegalConsentIntent.Retry)
+            advanceUntilIdle()
+            viewModel.onIntent(LegalConsentIntent.Abandon)
+            advanceUntilIdle()
+            assertEquals(1, session.signOuts)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isSheetVisible)
+            assertTrue(viewModel.uiState.value.isLoggingOut)
+        }
+
+    @Test
+    fun `다시 시도를 같은 프레임에 두 번 눌러도 재조회는 하나다`() =
+        runTest {
+            val consents = FakeConsents(ALL_REQUIRED, getResults = mutableListOf(NETWORK_FAILURE))
+            val viewModel = consentViewModel(consents, FakeSession())
+            advanceUntilIdle()
+
+            viewModel.onIntent(LegalConsentIntent.Retry)
+            viewModel.onIntent(LegalConsentIntent.Retry)
+            advanceUntilIdle()
+
+            assertEquals(2, consents.getCount)
+            assertEquals(LegalConsentPhase.REQUIRED, viewModel.uiState.value.phase)
         }
 
     @Test
@@ -416,10 +455,14 @@ class LegalConsentViewModelTest {
         private val recordResults: MutableList<DomainResult<ConsentStatus>> = mutableListOf(),
     ) : ConsentRepository {
         var getCount = 0
+
+        /** 주면 조회 응답 전에 이 값을 기다린다. */
+        var getGate: CompletableDeferred<Unit>? = null
         val records = mutableListOf<Map<ConsentItem, String>>()
 
         override suspend fun get(): DomainResult<ConsentStatus> {
             getCount++
+            getGate?.await()
             return getResults.removeFirstOrNull() ?: DomainResult.Success(current)
         }
 

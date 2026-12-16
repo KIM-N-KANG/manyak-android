@@ -19,6 +19,8 @@ import app.manyak.credit.entity.PurchaseOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -163,14 +165,30 @@ class CreditChargeViewModel
         /** 마지막으로 프로필을 다시 읽은 시점. 없으면 아직 한 번도 읽지 않았다. */
         private var lastRefreshMark: TimeSource.Monotonic.ValueTimeMark? = null
 
-        /** 상품 조회. 다른 입력을 막지 않도록 따로 돌린다. */
+        /**
+         * 응답을 기다리는 작업은 다른 입력을 막지 않도록 따로 돌린다. 진행 상태는 reduce 뒤에야 보이므로
+         * 같은 프레임의 두 번째 입력은 작업이 살아 있는지로 막는다.
+         */
         private var productsJob: Job? = null
+        private var refreshJob: Job? = null
+        private var profileRefreshJob: Job? = null
+        private var attendanceJob: Job? = null
+        private var purchaseJob: Job? = null
+
+        /** 프로필 요청을 하나씩 보낸다. 앞서 보낸 응답이 늦게 와 출석 뒤에 읽은 잔액을 덮지 않게 한다. */
+        private val profileRefreshes = Mutex()
 
         private val history =
             CreditHistoryController(
                 scope = viewModelScope,
                 reader = creditRepository,
-                emit = { change -> dispatchEvent(CreditChargeEvent.History(change)) },
+                emit = { change ->
+                    dispatchEvent(CreditChargeEvent.History(change))
+                    // 새로고침 실패는 보고 있던 목록을 건드리지 않는다. 알림은 토스트가 맡는다.
+                    if (change == CreditHistoryChange.RefreshFailed) {
+                        dispatchEffect(CreditChargeEffect.ShowRefreshFailed)
+                    }
+                },
             )
 
         init {
@@ -195,12 +213,12 @@ class CreditChargeViewModel
                 CreditChargeIntent.ScreenShown -> {
                     // 실패한 상품 조회는 화면에 다시 들어올 때도 다시 읽는다.
                     if (uiState.value.products !is CreditProductsUiState.Loaded) loadProducts()
-                    refreshBalanceIfStale()
                     if (uiState.value.history.items
                             .isEmpty()
                     ) {
                         history.load()
                     }
+                    refreshBalanceIfStale()
                 }
 
                 CreditChargeIntent.Retry -> history.load()
@@ -209,8 +227,11 @@ class CreditChargeViewModel
                 CreditChargeIntent.LoadMore -> history.loadMore(uiState.value.history)
                 CreditChargeIntent.ClaimAttendance -> claimAttendance()
                 CreditChargeIntent.RetryProducts -> loadProducts()
+                // 결제 화면을 띄우기 전이면 아직 결과를 기다리는 것이 아니다.
                 CreditChargeIntent.ScreenResumed ->
-                    if (uiState.value.purchasingProductId != null) dispatchEvent(CreditChargeEvent.PurchaseSettled)
+                    if (purchaseJob?.isActive != true && uiState.value.purchasingProductId != null) {
+                        dispatchEvent(CreditChargeEvent.PurchaseSettled)
+                    }
                 is CreditChargeIntent.Purchase -> purchase(intent.productId)
             }
         }
@@ -236,21 +257,13 @@ class CreditChargeViewModel
         /**
          * 당겨서 새로고침. 골격을 다시 깔지 않고 보던 목록 위에서 갱신하며, 잔액도 간격을 보지 않고
          * 다시 읽는다 — 사용자가 명시적으로 요청한 갱신이라 방금 읽었다는 이유로 건너뛰면 안 된다.
+         * 내역은 읽던 다음 페이지를 버리는 [CreditHistoryController.refresh] 에 맡긴다.
          */
-        private suspend fun refresh() {
-            if (uiState.value.history.isRefreshing) return
-            dispatchEvent(CreditChargeEvent.History(CreditHistoryChange.RefreshStarted))
+        private fun refresh() {
+            if (refreshJob?.isActive == true) return
+            history.refresh(uiState.value.history)
             lastRefreshMark = TimeSource.Monotonic.markNow()
-            userProfileRepository.refresh()
-            when (val result = creditRepository.getTransactions()) {
-                is DomainResult.Success ->
-                    dispatchEvent(CreditChargeEvent.History(CreditHistoryChange.Loaded(result.value)))
-                // 새로고침 실패는 보고 있던 목록을 건드리지 않는다. 알림은 토스트가 맡는다.
-                is DomainResult.Failure -> {
-                    dispatchEvent(CreditChargeEvent.History(CreditHistoryChange.RefreshFailed))
-                    dispatchEffect(CreditChargeEffect.ShowRefreshFailed)
-                }
-            }
+            refreshJob = viewModelScope.launch { refreshProfileInOrder() }
         }
 
         /**
@@ -258,39 +271,45 @@ class CreditChargeViewModel
          * 자정을 넘기면 프로필이 어제 값이라 버튼이 "출석 완료"로 잠겨 있다 — 화면을 나가지 않고
          * 맞출 수단이다. 내역은 이 탭이 그리지 않으므로 읽지 않는다. 명시적 요청이라 간격을 보지 않는다.
          */
-        private suspend fun refreshProfile() {
-            if (uiState.value.isRefreshingProfile) return
-            dispatchEvent(CreditChargeEvent.ProfileRefreshStarted)
+        private fun refreshProfile() {
+            if (profileRefreshJob?.isActive == true) return
             lastRefreshMark = TimeSource.Monotonic.markNow()
-            if (userProfileRepository.refresh() is DomainResult.Failure) {
-                dispatchEffect(CreditChargeEffect.ShowRefreshFailed)
-            }
-            dispatchEvent(CreditChargeEvent.ProfileRefreshFinished)
+            profileRefreshJob =
+                viewModelScope.launch {
+                    dispatchEvent(CreditChargeEvent.ProfileRefreshStarted)
+                    if (refreshProfileInOrder() is DomainResult.Failure) {
+                        dispatchEffect(CreditChargeEffect.ShowRefreshFailed)
+                    }
+                    dispatchEvent(CreditChargeEvent.ProfileRefreshFinished)
+                }
         }
 
         /**
          * 출석 보상. 지급 결과를 잔액에 직접 더하지 않고 프로필을 다시 읽는다 —
          * 잔액·출석 여부의 정본은 프로필이고 화면이 그것을 복제하지 않는다.
          */
-        private suspend fun claimAttendance() {
-            if (uiState.value.isClaimingAttendance) return
+        private fun claimAttendance() {
+            if (attendanceJob?.isActive == true) return
             analytics.track(AnalyticsEvent.AttendanceButtonClicked)
-            dispatchEvent(CreditChargeEvent.AttendanceStarted)
-            when (val result = creditRepository.claimAttendance()) {
-                is DomainResult.Success -> {
-                    if (result.value.rewarded) {
-                        dispatchEffect(CreditChargeEffect.AttendanceRewarded(result.value.amount ?: 0))
-                    } else {
-                        dispatchEffect(CreditChargeEffect.AttendanceAlreadyDone)
-                    }
-                    // 방금 읽었더라도 지급 결과는 반드시 반영해야 하므로 간격을 보지 않는다.
-                    lastRefreshMark = TimeSource.Monotonic.markNow()
-                    userProfileRepository.refresh()
-                }
+            attendanceJob =
+                viewModelScope.launch {
+                    dispatchEvent(CreditChargeEvent.AttendanceStarted)
+                    when (val result = creditRepository.claimAttendance()) {
+                        is DomainResult.Success -> {
+                            if (result.value.rewarded) {
+                                dispatchEffect(CreditChargeEffect.AttendanceRewarded(result.value.amount ?: 0))
+                            } else {
+                                dispatchEffect(CreditChargeEffect.AttendanceAlreadyDone)
+                            }
+                            // 방금 읽었더라도 지급 결과는 반드시 반영해야 하므로 간격을 보지 않는다.
+                            lastRefreshMark = TimeSource.Monotonic.markNow()
+                            refreshProfileInOrder()
+                        }
 
-                is DomainResult.Failure -> dispatchEffect(CreditChargeEffect.AttendanceFailed)
-            }
-            dispatchEvent(CreditChargeEvent.AttendanceFinished)
+                        is DomainResult.Failure -> dispatchEffect(CreditChargeEffect.AttendanceFailed)
+                    }
+                    dispatchEvent(CreditChargeEvent.AttendanceFinished)
+                }
         }
 
         /**
@@ -320,19 +339,25 @@ class CreditChargeViewModel
                 }
         }
 
-        /** 결제 화면을 띄운다. 결과는 [onPurchaseOutcome]으로 온다. 결과가 올 때까지 가격 버튼을 잠근다. */
+        /**
+         * 결제 화면을 띄운다. 결과는 [onPurchaseOutcome]으로 온다. 결과가 올 때까지 가격 버튼을 잠근다.
+         * 띄우기까지는 작업이, 띄운 뒤 결과까지는 상태가 두 번째 결제를 막는다.
+         */
         private suspend fun purchase(productId: String) {
-            if (uiState.value.purchasingProductId != null) return
+            if (purchaseJob?.isActive == true || uiState.value.purchasingProductId != null) return
             val memberId = userProfileRepository.profile.value?.id
             if (memberId == null) {
                 dispatchEffect(CreditChargeEffect.PurchaseFailed)
                 return
             }
-            dispatchEvent(CreditChargeEvent.PurchaseStarted(productId))
-            if (!purchaseCrediting.launchPurchase(productId, memberId)) {
-                dispatchEvent(CreditChargeEvent.PurchaseSettled)
-                dispatchEffect(CreditChargeEffect.PurchaseFailed)
-            }
+            purchaseJob =
+                viewModelScope.launch {
+                    dispatchEvent(CreditChargeEvent.PurchaseStarted(productId))
+                    if (!purchaseCrediting.launchPurchase(productId, memberId)) {
+                        dispatchEvent(CreditChargeEvent.PurchaseSettled)
+                        dispatchEffect(CreditChargeEffect.PurchaseFailed)
+                    }
+                }
         }
 
         private suspend fun onPurchaseOutcome(outcome: PurchaseOutcome) {
@@ -364,12 +389,14 @@ class CreditChargeViewModel
          * 잔액은 채팅·제작에서 바뀌므로 화면이 보일 때 다시 읽는다. 다만 같은 요청이 구성 변경으로도
          * 오므로 방금 읽었으면 건너뛴다(마이 탭과 같은 간격).
          */
-        private suspend fun refreshBalanceIfStale() {
+        private fun refreshBalanceIfStale() {
             val lastRefresh = lastRefreshMark
             if (lastRefresh != null && lastRefresh.elapsedNow() < REFRESH_MIN_INTERVAL) return
             lastRefreshMark = TimeSource.Monotonic.markNow()
-            userProfileRepository.refresh()
+            viewModelScope.launch { refreshProfileInOrder() }
         }
+
+        private suspend fun refreshProfileInOrder() = profileRefreshes.withLock { userProfileRepository.refresh() }
 
         private companion object {
             val REFRESH_MIN_INTERVAL = 5.seconds
