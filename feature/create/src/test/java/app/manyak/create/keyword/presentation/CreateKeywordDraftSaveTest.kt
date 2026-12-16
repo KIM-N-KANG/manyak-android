@@ -13,6 +13,7 @@ import app.manyak.create.domain.PendingStoryCreationStore
 import app.manyak.create.entity.KeywordCharacterSnapshot
 import app.manyak.create.entity.KeywordDraftSnapshot
 import app.manyak.create.entity.PendingStoryCreation
+import app.manyak.create.entity.ServerDraftLink
 import app.manyak.create.entity.SimpleDraftOpen
 import app.manyak.create.entity.StoryDraftSave
 import app.manyak.create.entity.StoryTag
@@ -21,6 +22,7 @@ import app.manyak.create.presentation.state.DraftSaveMessage
 import app.manyak.create.presentation.state.DraftSaveStatus
 import app.manyak.create.presentation.state.DraftSaveUiState
 import app.manyak.create.presentation.state.FunnelEntryOutcome
+import app.manyak.create.presentation.state.FunnelExitWarning
 import app.manyak.create.presentation.state.StorylineGenerationStore
 import app.manyak.create.testing.FakeCreateTutorialProgress
 import app.manyak.create.testing.FakePendingStoryCreationStore
@@ -471,6 +473,141 @@ class CreateKeywordDraftSaveTest {
         }
 
     @Test
+    fun `걷힌 화면의 저장을 기다리는 새 화면은 그 저장 상태를 그리지 않고 닫으면 묻지 않고 저장이 끝난 뒤 나간다`() =
+        runTest(dispatcher) {
+            val server = FakeSimpleDraftStore()
+            server.stored[TEST_DRAFT_ID] = PendingStoryCreation.KeywordDraft(keyword("홍길동")) to 2
+            val first = harness(server = server, resume = true)
+            advanceUntilIdle()
+            first.viewModel.onIntent(CreateKeywordIntent.ChangeCharacterName(KeywordTarget.Protagonist, "임꺽정"))
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            server.gate = gate
+            first.viewModel.onIntent(CreateKeywordIntent.SaveDraft)
+            runCurrent()
+
+            first.abandon()
+            val second = reenter(first)
+            runCurrent()
+            assertEquals(DraftSaveUiState(), second.saveState())
+
+            second.viewModel.onIntent(CreateKeywordIntent.LeaveFunnel)
+            runCurrent()
+            assertNull(second.viewModel.uiState.value.exitWarning)
+            assertTrue(second.effects.isEmpty())
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(listOf(CreateKeywordEffect.ExitFunnel), second.effects)
+            assertEquals("임꺽정", storedName(server))
+            // 떠난 뒤에는 판정을 이어 가지 않아 서버 초안을 다시 읽지 않는다.
+            assertEquals(1, server.openCount)
+        }
+
+    @Test
+    fun `판정 중에 백그라운드 저장을 요청하고 닫아도 앞 화면의 저장이 끝나면 나간다`() =
+        runTest(dispatcher) {
+            val server = FakeSimpleDraftStore()
+            server.stored[TEST_DRAFT_ID] = PendingStoryCreation.KeywordDraft(keyword("홍길동")) to 2
+            val first = harness(server = server, resume = true)
+            advanceUntilIdle()
+            first.viewModel.onIntent(CreateKeywordIntent.ChangeCharacterName(KeywordTarget.Protagonist, "임꺽정"))
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            server.gate = gate
+            first.viewModel.onIntent(CreateKeywordIntent.SaveDraft)
+            runCurrent()
+
+            first.abandon()
+            val second = reenter(first)
+            runCurrent()
+            second.viewModel.onIntent(CreateKeywordIntent.SaveDraftInBackground)
+            second.viewModel.onIntent(CreateKeywordIntent.LeaveFunnel)
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(listOf(CreateKeywordEffect.ExitFunnel), second.effects)
+            assertEquals("임꺽정", storedName(server))
+            assertEquals(1, server.saves.size)
+        }
+
+    @Test
+    fun `걷힌 화면의 저장이 새 화면의 판정 중에 끝나도 그 안내는 새 화면에 뜨지 않는다`() =
+        runTest(dispatcher) {
+            val server = FakeSimpleDraftStore()
+            server.stored[TEST_DRAFT_ID] = PendingStoryCreation.KeywordDraft(keyword("홍길동")) to 2
+            val first = harness(server = server, resume = true)
+            advanceUntilIdle()
+            first.viewModel.onIntent(CreateKeywordIntent.ChangeCharacterName(KeywordTarget.Protagonist, "임꺽정"))
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            server.gate = gate
+            server.queuedResults += StoryDraftSave.LimitExceeded
+            first.viewModel.onIntent(CreateKeywordIntent.SaveDraft)
+            runCurrent()
+
+            first.abandon()
+            val second = reenter(first)
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertTrue(second.messages.isEmpty())
+            assertEquals("홍길동", second.viewModel.uiState.value.protagonist.name)
+        }
+
+    @Test
+    fun `진입 판정에 실패한 화면을 닫으면 묻지 않고 나간다`() =
+        runTest(dispatcher) {
+            val server = FakeSimpleDraftStore().apply { openResult = DomainResult.Failure(DomainError.Network) }
+            val harness = harness(server = server, resume = true)
+            advanceUntilIdle()
+            assertTrue(harness.viewModel.uiState.value.entryFailed)
+
+            harness.viewModel.onIntent(CreateKeywordIntent.LeaveFunnel)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertNull(harness.viewModel.uiState.value.exitWarning)
+            assertEquals(listOf(CreateKeywordEffect.ExitFunnel), harness.effects)
+        }
+
+    @Test
+    fun `생성은 진행 중인 키워드 저장이 끝난 뒤 그 저장이 정한 서버 버전으로 생성 요청을 기록한다`() =
+        runTest(dispatcher) {
+            val server = FakeSimpleDraftStore()
+            server.stored[TEST_DRAFT_ID] = PendingStoryCreation.KeywordDraft(keyword("홍길동")) to 2
+            val pending = FakePendingStoryCreationStore()
+            val harness = harness(server = server, pending = pending, resume = true)
+            advanceUntilIdle()
+            harness.viewModel.onIntent(CreateKeywordIntent.ToggleProvidedTag(KeywordTarget.Genre, tagId = 1L))
+            harness.viewModel.onIntent(CreateKeywordIntent.AddCustomTag(KeywordTarget.Protagonist, "용감함"))
+            advanceUntilIdle()
+            val generation = CompletableDeferred<Unit>()
+            harness.repository.generationGate = generation
+            val gate = CompletableDeferred<Unit>()
+            server.gate = gate
+            harness.viewModel.onIntent(CreateKeywordIntent.SaveDraft)
+            runCurrent()
+
+            harness.viewModel.onIntent(CreateKeywordIntent.GenerateStorylines)
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val record = pending.current as PendingStoryCreation.GeneratingStorylines
+            // 앞 버전을 실은 요청 기록으로 복구하면 다음 서버 저장이 자기 저장과 충돌한다.
+            assertEquals(ServerDraftLink(3), record.serverDraft)
+            assertEquals(3, server.stored.getValue(TEST_DRAFT_ID).second)
+            generation.complete(Unit)
+        }
+
+    @Test
     fun `걷힌 화면에서 끝난 저장의 안내는 다음 퍼널 화면에 뜨지 않는다`() =
         runTest(dispatcher) {
             val first = harness()
@@ -509,6 +646,10 @@ class CreateKeywordDraftSaveTest {
             assertTrue(second.viewModel.uiState.value.contentRejected)
             assertEquals(setOf(1L), second.viewModel.uiState.value.selectedGenreTagIds)
             assertTrue(second.saveState().hasUnsavedChanges)
+
+            second.viewModel.onIntent(CreateKeywordIntent.LeaveFunnel)
+            advanceUntilIdle()
+            assertEquals(FunnelExitWarning.UNSAVED_INPUT, second.viewModel.uiState.value.exitWarning)
         }
 
     @Test
@@ -600,81 +741,81 @@ class CreateKeywordDraftSaveTest {
             assertFalse(next.saveState().hasUnsavedChanges)
             assertFalse(next.saveState().canSave)
         }
+}
 
-    private class Harness(
-        val viewModel: CreateKeywordViewModel,
-        val store: StorylineGenerationStore,
-        val repository: FakeStoryCreationRepository,
-        val server: FakeSimpleDraftStore,
-        val tracked: List<AnalyticsEvent>,
-        val effects: List<CreateKeywordEffect>,
-        val messages: List<DraftSaveMessage>,
-        private val screen: Job,
-    ) {
-        fun saveState(): DraftSaveUiState = viewModel.draftSave.value
+private class Harness(
+    val viewModel: CreateKeywordViewModel,
+    val store: StorylineGenerationStore,
+    val repository: FakeStoryCreationRepository,
+    val server: FakeSimpleDraftStore,
+    val tracked: List<AnalyticsEvent>,
+    val effects: List<CreateKeywordEffect>,
+    val messages: List<DraftSaveMessage>,
+    private val screen: Job,
+) {
+    fun saveState(): DraftSaveUiState = viewModel.draftSave.value
 
-        fun conflictVersion(): Int? = saveState().conflictVersion
+    fun conflictVersion(): Int? = saveState().conflictVersion
 
-        fun draftSavedEvents(): List<AnalyticsEvent> = tracked.filterIsInstance<AnalyticsEvent.DraftSaved>()
+    fun draftSavedEvents(): List<AnalyticsEvent> = tracked.filterIsInstance<AnalyticsEvent.DraftSaved>()
 
-        /** 알림이나 링크로 퍼널이 걷힌 것처럼 이탈 처리 없이 화면과 ViewModel 을 없앤다. */
-        fun abandon() {
-            screen.cancel()
-            viewModel.viewModelScope.cancel()
-        }
+    /** 알림이나 링크로 퍼널이 걷힌 것처럼 이탈 처리 없이 화면과 ViewModel 을 없앤다. */
+    fun abandon() {
+        screen.cancel()
+        viewModel.viewModelScope.cancel()
     }
+}
 
-    private fun TestScope.harness(
-        server: FakeSimpleDraftStore = FakeSimpleDraftStore(),
-        pending: PendingStoryCreationStore = FakePendingStoryCreationStore(),
-        resume: Boolean = false,
-    ): Harness {
-        val repository =
-            FakeStoryCreationRepository(
-                tagsResult =
-                    DomainResult.Success(listOf(StoryTag(id = 1, name = "로맨스", category = StoryTagCategory.GENRE))),
-            )
-        val store = StorylineGenerationStore(repository, pending, FakeStoryCompletionSubmitter(), this, server)
-        return enter(store, repository, server, TEST_DRAFT_ID, resume)
-    }
+private fun TestScope.harness(
+    server: FakeSimpleDraftStore = FakeSimpleDraftStore(),
+    pending: PendingStoryCreationStore = FakePendingStoryCreationStore(),
+    resume: Boolean = false,
+): Harness {
+    val repository =
+        FakeStoryCreationRepository(
+            tagsResult =
+                DomainResult.Success(listOf(StoryTag(id = 1, name = "로맨스", category = StoryTagCategory.GENRE))),
+        )
+    val store = StorylineGenerationStore(repository, pending, FakeStoryCompletionSubmitter(), this, server)
+    return enter(store, repository, server, TEST_DRAFT_ID, resume)
+}
 
-    /** 같은 퍼널 스토어에 키워드 화면을 새로 연다. 제작 탭 카드로 다시 들어온 경우다. */
-    private fun TestScope.reenter(
-        previous: Harness,
-        draftId: String = TEST_DRAFT_ID,
-        resume: Boolean = true,
-    ): Harness = enter(previous.store, previous.repository, previous.server, draftId, resume)
+/** 같은 퍼널 스토어에 키워드 화면을 새로 연다. 제작 탭 카드로 다시 들어온 경우다. */
+private fun TestScope.reenter(
+    previous: Harness,
+    draftId: String = TEST_DRAFT_ID,
+    resume: Boolean = true,
+): Harness = enter(previous.store, previous.repository, previous.server, draftId, resume)
 
-    private fun TestScope.enter(
-        store: StorylineGenerationStore,
-        repository: FakeStoryCreationRepository,
-        server: FakeSimpleDraftStore,
-        draftId: String,
-        resume: Boolean,
-    ): Harness {
-        val tracked = mutableListOf<AnalyticsEvent>()
-        val viewModel =
-            CreateKeywordViewModel(
-                draftId = draftId,
-                storyCreationRepository = repository,
-                storylineGenerationStore = store,
-                analytics =
-                    object : Analytics {
-                        override fun track(event: AnalyticsEvent) {
-                            tracked += event
-                        }
-                    },
-                tutorialProgress = FakeCreateTutorialProgress(),
-                resume = resume,
-            )
-        val effects = mutableListOf<CreateKeywordEffect>()
-        val messages = mutableListOf<DraftSaveMessage>()
-        // 화면이 보이는 동안만 받는다. 걷힌 화면은 안내를 받지 않는다.
-        val screen = Job(backgroundScope.coroutineContext[Job])
-        backgroundScope.launch(screen) { viewModel.uiEffect.collect(effects::add) }
-        backgroundScope.launch(screen) { viewModel.draftMessages.collect(messages::add) }
-        return Harness(viewModel, store, repository, server, tracked, effects, messages, screen)
-    }
+private fun TestScope.enter(
+    store: StorylineGenerationStore,
+    repository: FakeStoryCreationRepository,
+    server: FakeSimpleDraftStore,
+    draftId: String,
+    resume: Boolean,
+): Harness {
+    val tracked = mutableListOf<AnalyticsEvent>()
+    val viewModel =
+        CreateKeywordViewModel(
+            draftId = draftId,
+            storyCreationRepository = repository,
+            storylineGenerationStore = store,
+            analytics =
+                object : Analytics {
+                    override fun track(event: AnalyticsEvent) {
+                        tracked += event
+                    }
+                },
+            tutorialProgress = FakeCreateTutorialProgress(),
+            resume = resume,
+        )
+    val effects = mutableListOf<CreateKeywordEffect>()
+    val messages = mutableListOf<DraftSaveMessage>()
+    // 화면이 보이는 동안만 받는다. 걷힌 화면은 안내를 받지 않는다.
+    val screen = Job(backgroundScope.coroutineContext[Job])
+    backgroundScope.launch(screen) { viewModel.uiEffect.collect(effects::add) }
+    backgroundScope.launch(screen) { viewModel.draftMessages.collect(messages::add) }
+    return Harness(viewModel, store, repository, server, tracked, effects, messages, screen)
 }
 
 private fun storedName(server: FakeSimpleDraftStore): String {

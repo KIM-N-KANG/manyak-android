@@ -19,6 +19,7 @@ import app.manyak.create.entity.KeywordDraftSnapshot
 import app.manyak.create.entity.StoryCharacterInput
 import app.manyak.create.entity.StoryTag
 import app.manyak.create.entity.StoryTagCategory
+import app.manyak.create.presentation.state.DraftSaveUiState
 import app.manyak.create.presentation.state.FunnelEntryOutcome
 import app.manyak.create.presentation.state.FunnelExitWarning
 import app.manyak.create.presentation.state.StorylineGenerationInput
@@ -29,8 +30,12 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 
@@ -445,10 +450,17 @@ class CreateKeywordViewModel
         /** 진입 판정을 마쳤는지. 상태의 entryFailed 는 이벤트를 거쳐 늦게 내려가, 연달아 누른 다시 시도가 판정을 되풀이할 수 있다. */
         private var entryResolved = false
 
+        /** 진입을 판정하는 중인지. 판정에 실패해 다시 시도를 기다리는 화면은 판정 중이 아니다. */
+        private val isJudgingEntry: Boolean get() = !entryResolved && !uiState.value.entryFailed
+
         /** 복원을 기다리는 저장 요청. 스토어에 넘긴 뒤의 쓰기는 퍼널 스코프가 끝까지 진행한다. */
         private var saveRequest: Job? = null
 
-        val draftSave = storylineGenerationStore.draftSave
+        /** 판정을 마치기 전에는 걷힌 앞 화면의 저장을 기다리는 중일 수 있어 스토어의 저장 상태를 이 화면 것으로 그리지 않는다. */
+        val draftSave: StateFlow<DraftSaveUiState> =
+            combine(uiState, storylineGenerationStore.draftSave) { state, save ->
+                if (state.isRestoring) DraftSaveUiState() else save
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, DraftSaveUiState())
 
         /** 첫 진입 안내. 화면이 보이는 동안 몰고 버튼을 받는다. */
         val tutorial =
@@ -462,8 +474,8 @@ class CreateKeywordViewModel
                 report = { analytics.track(it.toAnalyticsEvent()) },
             )
 
-        /** 서버 저장의 실패와 충돌 뒤 덮어쓰기 성공 안내. */
-        val draftMessages = storylineGenerationStore.draftMessages
+        /** 서버 저장의 실패와 충돌 뒤 덮어쓰기 성공 안내. 판정 전에 온 안내는 걷힌 앞 화면의 저장 결과라 버린다. */
+        val draftMessages = storylineGenerationStore.draftMessages.filter { !uiState.value.isRestoring }
 
         /** 스토어가 실제로 쓰기에 성공했을 때만 부른다. */
         private val trackDraftSaved = { analytics.track(AnalyticsEvent.DraftSaved(CreateStep.KEYWORD)) }
@@ -486,6 +498,8 @@ class CreateKeywordViewModel
         /** 진입 판정이 세션의 저장 위치를 정하고 저장해 둔 키워드를 되살린다. 새 제작은 새 ID 라 읽을 것이 없다. */
         private suspend fun resolveEntry() {
             storylineGenerationStore.closeAbandonedKeywordStage()
+            // 앞 화면의 저장을 기다리는 사이 닫았으면 판정을 이어 가지 않는다.
+            if (isLeaving) return
             when (storylineGenerationStore.ensureRestored(resume, server)) {
                 FunnelEntryOutcome.FAILED -> {
                     dispatchEvent(CreateKeywordEvent.EntryFailedChanged(true))
@@ -572,14 +586,19 @@ class CreateKeywordViewModel
                     if (isLeaving) return
                     // 미러링 수집이 UiState 보다 늦게 돌아도 지금 입력으로 가른다.
                     if (!state.isRestoring) storylineGenerationStore.updateKeyword(state.toKeywordSnapshot())
-                    val unsaved = storylineGenerationStore.draftSave.value.hasUnsavedChanges
-                    val saved = storylineGenerationStore.hasSavedDraft()
+                    // 판정 중인 화면에는 입력이 없고, 스토어의 저장 상태는 걷힌 앞 화면의 것일 수 있다. 그 저장은 이탈이 기다린다.
                     val warning =
-                        when {
-                            unsaved && saved -> FunnelExitWarning.UNSAVED_CHANGES
-                            unsaved -> FunnelExitWarning.UNSAVED_INPUT
-                            saved -> FunnelExitWarning.SAVED_DRAFT
-                            else -> null
+                        if (isJudgingEntry) {
+                            null
+                        } else {
+                            val unsaved = storylineGenerationStore.draftSave.value.hasUnsavedChanges
+                            val saved = storylineGenerationStore.hasSavedDraft()
+                            when {
+                                unsaved && saved -> FunnelExitWarning.UNSAVED_CHANGES
+                                unsaved -> FunnelExitWarning.UNSAVED_INPUT
+                                saved -> FunnelExitWarning.SAVED_DRAFT
+                                else -> null
+                            }
                         }
                     if (warning != null) {
                         dispatchEvent(CreateKeywordEvent.ExitWarningChanged(warning))
@@ -695,7 +714,8 @@ class CreateKeywordViewModel
         private suspend fun leaveFunnel() {
             isLeaving = true
             // 복원을 기다리던 저장 요청이 스토어에 넘어간 뒤 떠난다. 넘어간 저장은 스토어가 이탈 전에 기다린다.
-            saveRequest?.join()
+            // 판정 중이면 요청이 넘길 입력이 없고 판정도 더 잇지 않아 요청이 풀리지 않으므로 버린다.
+            if (isJudgingEntry) saveRequest?.cancel() else saveRequest?.join()
             storylineGenerationStore.leaveFunnel()
             dispatchEffect(CreateKeywordEffect.ExitFunnel)
         }
@@ -709,7 +729,7 @@ class CreateKeywordViewModel
             dispatchEvent(CreateKeywordEvent.GenerateAttempted)
             if (!state.canGenerateStorylines) return
             if (state.isGeneratingStorylines) return
-            // 진행 중 KeywordDraft 쓰기가 요청 직전 Generating 레코드를 늦게 덮지 않게 먼저 합류한다.
+            // 진행 중인 키워드 저장이 끝나 정해진 서버 버전을 생성 요청 기록에 싣는다. 앞 버전이 실리면 그 기록으로 복구한 뒤의 저장이 충돌한다.
             saveRequest?.join()
             storylineGenerationStore.awaitDraftSave()
             dispatchEvent(CreateKeywordEvent.StorylineGenerationStarted)
