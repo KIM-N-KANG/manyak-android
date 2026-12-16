@@ -185,5 +185,5 @@ private suspend fun PendingStoryCreationStore.persistKeywordSnapshot(
     if (!snapshot.hasInput) {
         return if (current is PendingStoryCreation.KeywordDraft) clear(draftId) else true
     }
-    return write(draftId, PendingStoryCreation.KeywordDraft(snapshot))
+    return write(draftId, PendingStoryCreation.KeywordDraft(snapshot), currentOwnerId())
 }

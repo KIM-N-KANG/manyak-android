@@ -413,7 +413,7 @@ class CreateKeywordViewModelTest {
         runTest(dispatcher) {
             val pending = FakePendingStoryCreationStore()
             val existing = PendingStoryCreation.KeywordDraft(keywordSnapshotWithGenre(2L))
-            pending.write(TEST_DRAFT_ID, existing)
+            pending.write(TEST_DRAFT_ID, existing, pending.currentOwnerId())
             val server = FakeSimpleDraftStore()
             val viewModel = viewModel(fixedTagsRepository(), pending, draftId = "draft-new", server = server)
             advanceUntilIdle()
@@ -552,7 +552,7 @@ class CreateKeywordViewModelTest {
         runTest(dispatcher) {
             val pending = FakePendingStoryCreationStore()
             val inFlight = PendingStoryCreation.GeneratingStorylines(command = generationCommand())
-            pending.write(TEST_DRAFT_ID, inFlight)
+            pending.write(TEST_DRAFT_ID, inFlight, pending.currentOwnerId())
             val viewModel = viewModel(fixedTagsRepository(), pending)
             advanceUntilIdle()
             viewModel.onIntent(CreateKeywordIntent.ToggleProvidedTag(KeywordTarget.Genre, tagId = 1L))
@@ -585,6 +585,7 @@ class CreateKeywordViewModelTest {
                             supportingCharacters = emptyList(),
                         ),
                 ),
+                pending.currentOwnerId(),
             )
             val viewModel = viewModel(fixedTagsRepository(), pending)
             advanceUntilIdle()
@@ -678,6 +679,7 @@ class CreateKeywordViewModelTest {
                             supportingCharacters = emptyList(),
                         ),
                 ),
+                pending.currentOwnerId(),
             )
             val viewModel = viewModel(fixedTagsRepository(), pending)
 

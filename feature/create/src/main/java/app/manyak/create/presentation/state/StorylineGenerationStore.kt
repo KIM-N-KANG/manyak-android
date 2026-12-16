@@ -268,9 +268,11 @@ class StorylineGenerationStore
             lastCommand = command
             mutableState.value = StorylineGenerationState.Generating
             val owner = draftId
+            // 응답은 길게는 수 분 뒤에 온다. 그사이 회원이 바뀌어도 요청을 시작한 회원의 기록에만 쓴다.
+            val member = pendingCreationStore.currentOwnerId()
             runJob =
                 funnelScope.launch {
-                    run(command, owner)
+                    run(command, owner, member)
                     delay(REGENERATE_COOLDOWN_MILLIS)
                 }
         }
@@ -278,9 +280,10 @@ class StorylineGenerationStore
         private suspend fun run(
             command: StorylineGenerationCommand,
             owner: String?,
+            member: String?,
         ) {
             // 요청 전에 영속한다 — 응답을 못 받아도 재진입 복구 조회가 이 requestId 를 쓴다.
-            persistStage(owner, PendingStoryCreation.GeneratingStorylines(command, session.link))
+            persistStage(owner, member, PendingStoryCreation.GeneratingStorylines(command, session.link))
             val result =
                 try {
                     storyCreationRepository.generateStorylines(command)
@@ -302,7 +305,7 @@ class StorylineGenerationStore
                     // 생성 결과는 사용자가 만든 편집이 아니라 다시 얻기 비싼 재료다. 임시 저장을
                     // 기다리지 않고 바로 기기 안 초안에 넣는다. 서버 세션도 다음 사용자 저장까지는 기기 안에 둔다.
                     enableDraftSave()
-                    persistLocal(owner)
+                    persistLocal(owner, member)
                 }
 
                 is DomainResult.Failure ->
@@ -323,7 +326,7 @@ class StorylineGenerationStore
                                 clearPendingRecord(owner)
                             } else {
                                 enableDraftSave()
-                                persistLocal(owner)
+                                persistLocal(owner, member)
                             }
                             if (rejected) returnToKeyword(command)
                         }
@@ -435,6 +438,7 @@ class StorylineGenerationStore
 
         private suspend fun pollStoryline(command: StorylineGenerationCommand) {
             val owner = draftId
+            val member = pendingCreationStore.currentOwnerId()
             while (true) {
                 when (val result = storyCreationRepository.creationRequest(command.requestId)) {
                     is DomainResult.Success ->
@@ -447,19 +451,19 @@ class StorylineGenerationStore
                                 progress = progress.forNewStorylines()
                                 mutableState.value = StorylineGenerationState.Generated(snapshot.generation)
                                 enableDraftSave()
-                                persistLocal(owner)
+                                persistLocal(owner, member)
                                 storylineRecoveryTarget.value = null
                                 return
                             }
 
                             // 단계가 어긋난 결과는 계약 위반이다. 실패 화면으로 합류한다.
                             is CreationRequestSnapshot.StoryReady -> {
-                                finishStorylineRecoveryAsFailure(owner)
+                                finishStorylineRecoveryAsFailure(owner, member)
                                 return
                             }
 
                             CreationRequestSnapshot.Failed -> {
-                                finishStorylineRecoveryAsFailure(owner)
+                                finishStorylineRecoveryAsFailure(owner, member)
                                 return
                             }
                         }
@@ -468,7 +472,7 @@ class StorylineGenerationStore
                         // 폴링은 읽기라 네트워크 단절은 다음 주기로 넘기고, 404 를 포함한
                         // 서버 응답 실패는 기존 실패 처리로 합류한다.
                         if (result.error !is DomainError.Network) {
-                            finishStorylineRecoveryAsFailure(owner)
+                            finishStorylineRecoveryAsFailure(owner, member)
                             return
                         }
                 }
@@ -476,13 +480,16 @@ class StorylineGenerationStore
             }
         }
 
-        private suspend fun finishStorylineRecoveryAsFailure(owner: String?) {
+        private suspend fun finishStorylineRecoveryAsFailure(
+            owner: String?,
+            member: String?,
+        ) {
             mutableState.value = StorylineGenerationState.Failed(lastResult)
             if (lastResult == null) {
                 clearPendingRecord(owner)
             } else {
                 enableDraftSave()
-                persistLocal(owner)
+                persistLocal(owner, member)
             }
             storylineRecoveryTarget.value = null
         }
@@ -591,11 +598,12 @@ class StorylineGenerationStore
                 return
             }
             val owner = draftId
+            val member = pendingCreationStore.currentOwnerId()
             draftSaveJob =
                 funnelScope.launch {
                     previous?.join()
                     if (draftPersisted) return@launch
-                    if (session.onServer) persistToServer(owner, notify, announceSaved) else persistLocal(owner)
+                    if (session.onServer) persistToServer(owner, notify, announceSaved) else persistLocal(owner, member)
                 }
         }
 
@@ -664,7 +672,11 @@ class StorylineGenerationStore
             val generatingCommand =
                 lastCommand.takeIf { mutableState.value is StorylineGenerationState.Generating }
             if (generatingCommand != null) {
-                persistStage(draftId, PendingStoryCreation.GeneratingStorylines(generatingCommand, session.link))
+                persistStage(
+                    draftId,
+                    pendingCreationStore.currentOwnerId(),
+                    PendingStoryCreation.GeneratingStorylines(generatingCommand, session.link),
+                )
             }
             // 서버는 끝까지 진행하므로 클라이언트 대기만 끊는다. 레코드가 복구 대상으로 남는다.
             runJob?.cancel()
@@ -731,8 +743,11 @@ class StorylineGenerationStore
             if (notify) result?.failureMessage()?.let(messages::trySend)
         }
 
-        /** 진행 레코드에 쓴다. 기기 안 세션의 저장과 두 세션의 생성 결과 보관이 쓴다. */
-        private suspend fun persistLocal(owner: String?): Boolean {
+        /** 진행 레코드에 [member]의 초안으로 쓴다. 기기 안 세션의 저장과 두 세션의 생성 결과 보관이 쓴다. */
+        private suspend fun persistLocal(
+            owner: String?,
+            member: String?,
+        ): Boolean {
             val record = currentRecord() ?: return false
             val recordProgress = progress
             saveLockJob?.cancel()
@@ -743,7 +758,7 @@ class StorylineGenerationStore
                     if (draftSaveEnabled &&
                         owner != null
                     ) {
-                        pendingCreationStore.write(owner, record, session.createdAt)
+                        pendingCreationStore.write(owner, record, member, session.createdAt)
                     } else {
                         false
                     }
@@ -773,11 +788,12 @@ class StorylineGenerationStore
 
         private suspend fun persistStage(
             owner: String?,
+            member: String?,
             record: PendingStoryCreation,
         ): Boolean {
             val saved =
                 owner != null &&
-                    persistenceMutex.withLock { pendingCreationStore.write(owner, record, session.createdAt) }
+                    persistenceMutex.withLock { pendingCreationStore.write(owner, record, member, session.createdAt) }
             if (saved) session.localRecordChanged(present = true)
             draftPersisted = false
             refreshDraftSave()

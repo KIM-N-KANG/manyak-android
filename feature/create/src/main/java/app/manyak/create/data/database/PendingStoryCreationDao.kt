@@ -21,17 +21,24 @@ interface PendingStoryCreationDao {
         ownerId: String,
     ): PendingStoryCreationEntity?
 
+    @Query("SELECT * FROM pending_story_creation WHERE draftId = :draftId LIMIT 1")
+    suspend fun findById(draftId: String): PendingStoryCreationEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: PendingStoryCreationEntity)
 
     /**
      * 초안을 쓴다. 처음 저장 시각은 행이 처음 생길 때만 정한다 — 단계가 바뀌어도 카드 순서와 날짜가
      * 흔들리지 않고, 시각 없이 남은 이전 버전 행도 그대로 시각 없이 둔다.
+     *
+     * 썼으면 true. 기본 키가 draftId 하나라 같은 ID 의 다른 소유자 행은 REPLACE 가 통째로 가져간다. 그 행은 덮지 않는다.
      */
     @Transaction
-    suspend fun save(entity: PendingStoryCreationEntity) {
-        val existing = find(entity.draftId, entity.ownerId)
+    suspend fun save(entity: PendingStoryCreationEntity): Boolean {
+        val existing = findById(entity.draftId)
+        if (existing != null && existing.ownerId != entity.ownerId) return false
         upsert(if (existing == null) entity else entity.copy(createdAt = existing.createdAt))
+        return true
     }
 
     /** 같은 ID 의 행을 [newId]로 옮기고 서버 초안 연결을 버린다. 처음 저장 시각과 내용은 그대로다. */

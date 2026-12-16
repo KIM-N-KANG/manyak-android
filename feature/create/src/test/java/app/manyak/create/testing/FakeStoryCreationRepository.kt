@@ -77,6 +77,9 @@ internal open class FakeStoryCreationRepository(
     /** true 면 생성 요청이 응답 없이 매달린다 — 대기 중 이탈·취소 시나리오용. */
     var holdGeneration = false
 
+    /** 설정하면 생성 응답이 이 신호까지 매달린다. 대기 중 회원이 바뀐 뒤 도착하는 응답 시나리오용. */
+    var generationGate: CompletableDeferred<Unit>? = null
+
     /** 평가 요청 기록. rating 이 null 이면 취소(DELETE) 호출이다. */
     val ratingCalls = mutableListOf<Pair<Long, StorylineRating?>>()
     val queuedRatingResults = ArrayDeque<DomainResult<Unit>>()
@@ -97,6 +100,7 @@ internal open class FakeStoryCreationRepository(
         yield()
         generationCommands += command
         if (holdGeneration) awaitCancellation()
+        generationGate?.await()
         return queuedGenerationResults.removeFirstOrNull() ?: DomainResult.Success(sampleStorylineGeneration())
     }
 
@@ -143,6 +147,9 @@ internal open class FakeStoryCreationRepository(
 /** 퍼널 테스트가 맡기는 초안 ID. 단일 초안 시나리오의 [FakePendingStoryCreationStore.current] 가 이 행이다. */
 internal const val TEST_DRAFT_ID = "draft-test"
 
+/** [FakePendingStoryCreationStore] 의 로그인한 회원. 회원은 바뀌지 않는다. */
+internal const val FAKE_OWNER_ID = "user-test"
+
 /** 편집 초안의 인메모리 구현. 기록 이력으로 영속 시점을 검증한다. [initial] 은 [TEST_DRAFT_ID] 초안이다. */
 internal class FakePendingStoryCreationStore(
     initial: PendingStoryCreation? = null,
@@ -166,12 +173,15 @@ internal class FakePendingStoryCreationStore(
 
     override suspend fun read(draftId: String): PendingStoryCreation? = record(draftId)
 
+    override fun currentOwnerId(): String = FAKE_OWNER_ID
+
     override suspend fun write(
         draftId: String,
         record: PendingStoryCreation,
+        ownerId: String?,
         createdAt: Long?,
     ): Boolean {
-        if (!writeSucceeds) return false
+        if (!writeSucceeds || ownerId != FAKE_OWNER_ID) return false
         writes += record
         val existing = state.value.firstOrNull { it.draftId == draftId }
         val firstSavedAt = if (existing == null) createdAt ?: writes.size.toLong() else existing.createdAt
