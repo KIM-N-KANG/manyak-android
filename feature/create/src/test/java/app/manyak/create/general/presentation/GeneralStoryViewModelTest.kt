@@ -366,6 +366,38 @@ class GeneralStoryViewModelTest {
             assertEquals(GeneralEditorEffect.Close, fresh.uiEffect.first())
         }
 
+    @Test
+    fun register_failure_message_follows_the_server_code_before_the_conflict_status() =
+        runTest(dispatcher) {
+            val cases =
+                listOf(
+                    DomainError.Server(409, null, null) to GeneralEditorMessage.PENDING,
+                    DomainError.Server(409, "IMAGES_TOO_LARGE", null) to GeneralEditorMessage.IMAGES_TOO_LARGE,
+                    DomainError.Server(409, "UPLOAD_NOT_FOUND", null) to GeneralEditorMessage.UPLOAD_NOT_FOUND,
+                    DomainError.Server(400, null, null) to GeneralEditorMessage.REGISTER_FAILED,
+                )
+            for ((error, expected) in cases) {
+                val repository = GeneralEditorRepositoryFake().apply { submitResult = { DomainResult.Failure(error) } }
+                val model = model(repository)
+                advanceUntilIdle()
+                model.onIntent(GeneralEditorIntent.Submit)
+                advanceUntilIdle()
+                assertEquals(GeneralEditorEffect.Message(expected), model.uiEffect.first())
+                assertFalse(model.uiState.value.uncertainSubmission)
+            }
+        }
+
+    @Test
+    fun only_transport_failures_and_server_errors_leave_a_submission_uncertain() {
+        assertTrue(isUncertainGeneralSubmission(DomainError.Network))
+        assertTrue(isUncertainGeneralSubmission(DomainError.Serialization))
+        assertTrue(isUncertainGeneralSubmission(DomainError.Server(500, null, null)))
+        assertTrue(isUncertainGeneralSubmission(DomainError.Server(503, null, null)))
+        assertFalse(isUncertainGeneralSubmission(DomainError.Server(499, null, null)))
+        assertFalse(isUncertainGeneralSubmission(DomainError.Server(409, null, null)))
+        assertFalse(isUncertainGeneralSubmission(DomainError.Unknown))
+    }
+
     private fun TestScope.model(
         repository: GeneralEditorRepositoryFake = GeneralEditorRepositoryFake(),
         drafts: GeneralDraftStoreFake = GeneralDraftStoreFake(),

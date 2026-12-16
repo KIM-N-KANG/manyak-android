@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,9 +26,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.analytics.presentation.LocalAnalytics
 import app.manyak.analytics.presentation.rememberImpressionTracker
@@ -37,6 +34,7 @@ import app.manyak.analytics.presentation.trackImpression
 import app.manyak.chat.entity.ChatSummary
 import app.manyak.chat.presentation.chatShareMessage
 import app.manyak.chat.presentation.chatShareSubject
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.common.presentation.share.shareText
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakDestructiveDialog
@@ -71,38 +69,33 @@ fun ChatListScreen(
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    ChatListEffect.ShowRefreshFailed ->
-                        Toast.makeText(context, CommonR.string.story_refresh_failed, Toast.LENGTH_SHORT).show()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            ChatListEffect.ShowRefreshFailed ->
+                Toast.makeText(context, CommonR.string.story_refresh_failed, Toast.LENGTH_SHORT).show()
 
-                    ChatListEffect.ShowChatDeleted ->
-                        Toast.makeText(context, ChatR.string.chat_room_deleted, Toast.LENGTH_SHORT).show()
+            ChatListEffect.ShowChatDeleted ->
+                Toast.makeText(context, ChatR.string.chat_room_deleted, Toast.LENGTH_SHORT).show()
 
-                    ChatListEffect.ShowChatDeleteFailed ->
-                        Toast.makeText(context, ChatR.string.chat_room_delete_failed, Toast.LENGTH_SHORT).show()
+            ChatListEffect.ShowChatDeleteFailed ->
+                Toast.makeText(context, ChatR.string.chat_room_delete_failed, Toast.LENGTH_SHORT).show()
 
-                    ChatListEffect.ShowReportSubmitted ->
-                        Toast.makeText(context, ReportR.string.story_report_submitted, Toast.LENGTH_SHORT).show()
+            ChatListEffect.ShowReportSubmitted ->
+                Toast.makeText(context, ReportR.string.story_report_submitted, Toast.LENGTH_SHORT).show()
 
-                    ChatListEffect.ShowReportFailed ->
-                        Toast.makeText(context, ReportR.string.story_report_failed, Toast.LENGTH_SHORT).show()
+            ChatListEffect.ShowReportFailed ->
+                Toast.makeText(context, ReportR.string.story_report_failed, Toast.LENGTH_SHORT).show()
 
-                    is ChatListEffect.ShareLink ->
-                        context.shareText(
-                            subject = context.chatShareSubject(effect.storyTitle),
-                            message = context.chatShareMessage(effect.storyTitle, effect.turnCount, effect.url),
-                        )
+            is ChatListEffect.ShareLink ->
+                context.shareText(
+                    subject = context.chatShareSubject(effect.storyTitle),
+                    message = context.chatShareMessage(effect.storyTitle, effect.turnCount, effect.url),
+                )
 
-                    ChatListEffect.ShowShareFailed ->
-                        Toast.makeText(context, ChatR.string.chat_room_share_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
+            ChatListEffect.ShowShareFailed ->
+                Toast.makeText(context, ChatR.string.chat_room_share_failed, Toast.LENGTH_SHORT).show()
         }
     }
 

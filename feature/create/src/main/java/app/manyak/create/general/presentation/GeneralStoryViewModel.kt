@@ -8,6 +8,8 @@ import app.manyak.auth.domain.SessionGate
 import app.manyak.common.domain.chat.ChatStarter
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.story.ReviewWatch
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.create.domain.StoryCreationRepository
@@ -563,7 +565,7 @@ class GeneralStoryViewModel
             if (!isEdit) {
                 analytics.track(
                     AnalyticsEvent.GeneralCreateRegisterErrorShown(
-                        (error as? DomainError.Server)?.status ?: 0,
+                        error.serverStatus() ?: 0,
                     ),
                 )
             }
@@ -576,11 +578,11 @@ class GeneralStoryViewModel
                 when {
                     server?.code == "IMAGES_TOO_LARGE" -> GeneralEditorMessage.IMAGES_TOO_LARGE
                     server?.code == "UPLOAD_NOT_FOUND" -> GeneralEditorMessage.UPLOAD_NOT_FOUND
-                    server?.status == HTTP_CONFLICT -> GeneralEditorMessage.PENDING
+                    server?.status == HttpStatus.CONFLICT -> GeneralEditorMessage.PENDING
                     else -> failureMessage()
                 }
             message(message)
-            if (server?.status == HTTP_CONFLICT && entry is GeneralEditorEntry.Edit) {
+            if (server?.status == HttpStatus.CONFLICT && entry is GeneralEditorEntry.Edit) {
                 val refreshed = repository.edit(entry.storyId)
                 if (refreshed is DomainResult.Success) {
                     refreshed.value.submission?.let {
@@ -744,11 +746,9 @@ internal fun canSaveGeneralDraft(
 internal fun isUncertainGeneralSubmission(error: DomainError): Boolean =
     error == DomainError.Network ||
         error == DomainError.Serialization ||
-        (error as? DomainError.Server)?.status?.let { it >= SERVER_ERROR_STATUS } == true
+        error.serverStatus()?.let { it >= HttpStatus.INTERNAL_SERVER_ERROR } == true
 
 private const val WRITE_TIMEOUT_MS = 90_000L
 private const val DRAFT_SAVE_LOCK_MS = 2_000L
 private const val ACCEPTANCE_WRITE_ATTEMPTS = 3
 private const val ACCEPTANCE_RETRY_MS = 1_000L
-private const val SERVER_ERROR_STATUS = 500
-private const val HTTP_CONFLICT = 409

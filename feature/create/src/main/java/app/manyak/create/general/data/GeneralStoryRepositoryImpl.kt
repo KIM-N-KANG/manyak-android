@@ -2,6 +2,7 @@ package app.manyak.create.general.data
 
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.error.map
 import app.manyak.create.general.data.api.GeneralAcceptedDto
 import app.manyak.create.general.data.api.GeneralStoryApi
@@ -75,7 +76,7 @@ class GeneralStoryRepositoryImpl
                 is DomainResult.Success ->
                     try {
                         val value =
-                            if (status == HTTP_ACCEPTED) {
+                            if (status == HttpStatus.ACCEPTED) {
                                 GeneralStorySaveResult.Accepted(
                                     json.decodeFromJsonElement<GeneralAcceptedDto>(result.value).submissionId,
                                 )
@@ -106,8 +107,4 @@ class GeneralStoryRepositoryImpl
             also {
                 if (it is DomainResult.Success) changes.tryEmit(Unit)
             }
-
-        private companion object {
-            const val HTTP_ACCEPTED = 202
-        }
     }

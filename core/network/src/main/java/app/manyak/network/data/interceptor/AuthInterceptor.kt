@@ -1,5 +1,6 @@
 package app.manyak.network.data.interceptor
 
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.network.domain.SessionTokenAccess
 import app.manyak.network.entity.TokenAccess
 import kotlinx.coroutines.runBlocking
@@ -37,7 +38,7 @@ class AuthInterceptor
                 (access as? TokenAccess.Available)?.accessToken ?: throw SessionUnavailableException(access)
 
             val response = chain.proceed(chain.request().withBearer(accessToken))
-            if (response.code != HTTP_UNAUTHORIZED) return response
+            if (response.code != HttpStatus.UNAUTHORIZED) return response
 
             val retryAccess = runBlocking { tokenManager.refreshAfterUnauthorized(generation) }
             val retryToken = (retryAccess as? TokenAccess.Available)?.accessToken ?: return response
@@ -50,7 +51,6 @@ class AuthInterceptor
             newBuilder().header(HEADER_AUTHORIZATION, "Bearer $accessToken").build()
 
         private companion object {
-            const val HTTP_UNAUTHORIZED = 401
             const val HEADER_AUTHORIZATION = "Authorization"
         }
     }

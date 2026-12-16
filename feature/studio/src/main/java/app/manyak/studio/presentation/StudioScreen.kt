@@ -42,6 +42,7 @@ import app.manyak.common.entity.story.CreationResumePoint
 import app.manyak.common.entity.story.CreationStage
 import app.manyak.common.entity.story.StorySummary
 import app.manyak.common.entity.story.StoryVisibility
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
@@ -91,47 +92,43 @@ fun StudioScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    StudioEffect.NavigateToCreate -> currentOnCreateStory()
-                    StudioEffect.ShowDraftLimit ->
-                        Toast.makeText(context, StudioR.string.studio_draft_limit, Toast.LENGTH_SHORT).show()
-                    is StudioEffect.ShowCompletionFailed ->
-                        Toast.makeText(context, effect.failure.messageRes(), Toast.LENGTH_SHORT).show()
-                    is StudioEffect.NavigateToEdit -> currentOnEditStory(effect.storyId)
-                    is StudioEffect.NavigateToSubmission -> currentOnEditSubmission(effect.submissionId)
-                    is StudioEffect.NavigateToResume ->
-                        currentOnResumeCreation(effect.draftId, effect.resumePoint, effect.onServer)
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            StudioEffect.NavigateToCreate -> currentOnCreateStory()
+            StudioEffect.ShowDraftLimit ->
+                Toast.makeText(context, StudioR.string.studio_draft_limit, Toast.LENGTH_SHORT).show()
+            is StudioEffect.ShowCompletionFailed ->
+                Toast.makeText(context, effect.failure.messageRes(), Toast.LENGTH_SHORT).show()
+            is StudioEffect.NavigateToEdit -> currentOnEditStory(effect.storyId)
+            is StudioEffect.NavigateToSubmission -> currentOnEditSubmission(effect.submissionId)
+            is StudioEffect.NavigateToResume ->
+                currentOnResumeCreation(effect.draftId, effect.resumePoint, effect.onServer)
 
-                    StudioEffect.ShowSubmissionCanceled ->
-                        Toast.makeText(context, StudioR.string.studio_submission_canceled, Toast.LENGTH_SHORT).show()
+            StudioEffect.ShowSubmissionCanceled ->
+                Toast.makeText(context, StudioR.string.studio_submission_canceled, Toast.LENGTH_SHORT).show()
 
-                    StudioEffect.ShowSubmissionCancelFailed ->
-                        Toast
-                            .makeText(
-                                context,
-                                StudioR.string.studio_submission_cancel_failed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
+            StudioEffect.ShowSubmissionCancelFailed ->
+                Toast
+                    .makeText(
+                        context,
+                        StudioR.string.studio_submission_cancel_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
 
-                    StudioEffect.ShowStoryDeleted ->
-                        Toast.makeText(context, CommonR.string.studio_story_deleted, Toast.LENGTH_SHORT).show()
+            StudioEffect.ShowStoryDeleted ->
+                Toast.makeText(context, CommonR.string.studio_story_deleted, Toast.LENGTH_SHORT).show()
 
-                    StudioEffect.ShowStoryDeleteFailed ->
-                        Toast.makeText(context, CommonR.string.studio_story_delete_failed, Toast.LENGTH_SHORT).show()
+            StudioEffect.ShowStoryDeleteFailed ->
+                Toast.makeText(context, CommonR.string.studio_story_delete_failed, Toast.LENGTH_SHORT).show()
 
-                    StudioEffect.ShowRefreshFailed ->
-                        Toast.makeText(context, CommonR.string.story_refresh_failed, Toast.LENGTH_SHORT).show()
+            StudioEffect.ShowRefreshFailed ->
+                Toast.makeText(context, CommonR.string.story_refresh_failed, Toast.LENGTH_SHORT).show()
 
-                    StudioEffect.ShowReportSubmitted ->
-                        Toast.makeText(context, ReportR.string.story_report_submitted, Toast.LENGTH_SHORT).show()
+            StudioEffect.ShowReportSubmitted ->
+                Toast.makeText(context, ReportR.string.story_report_submitted, Toast.LENGTH_SHORT).show()
 
-                    StudioEffect.ShowReportFailed ->
-                        Toast.makeText(context, ReportR.string.story_report_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
+            StudioEffect.ShowReportFailed ->
+                Toast.makeText(context, ReportR.string.story_report_failed, Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -7,9 +7,9 @@ import app.manyak.auth.data.provider.SocialIdTokenProvider
 import app.manyak.auth.domain.AccountLinkRepository
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.entity.auth.AuthProvider
 import app.manyak.network.data.api.HEADER_REQUEST_ID
-import app.manyak.network.data.api.HTTP_UNAUTHORIZED
 import app.manyak.network.data.api.apiCall
 import app.manyak.network.data.api.emptyBodyApiCall
 import app.manyak.network.data.api.parseErrorCode
@@ -88,7 +88,7 @@ private val AuthProvider.reauthBodyName: String get() = name
  */
 private fun Response<*>.toAccountLinkError(): DomainError {
     val code = parseErrorCode()
-    return if (code() == HTTP_UNAUTHORIZED) {
+    return if (code() == HttpStatus.UNAUTHORIZED) {
         DomainError.Unauthorized
     } else {
         DomainError.Server(status = code(), code = code, requestId = headers()[HEADER_REQUEST_ID])

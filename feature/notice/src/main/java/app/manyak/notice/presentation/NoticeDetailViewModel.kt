@@ -3,6 +3,8 @@ package app.manyak.notice.presentation
 import androidx.lifecycle.viewModelScope
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.notice.domain.NoticeReadRepository
 import app.manyak.notice.domain.NoticeRepository
@@ -82,7 +84,7 @@ class NoticeDetailViewModel
         }
 
         private fun DomainError.toEvent(): NoticeDetailEvent =
-            if (this is DomainError.Server && status == HTTP_NOT_FOUND) {
+            if (serverStatus() == HttpStatus.NOT_FOUND) {
                 NoticeDetailEvent.NotFound
             } else {
                 NoticeDetailEvent.LoadFailed
@@ -98,8 +100,4 @@ class NoticeDetailViewModel
                 NoticeDetailEvent.NotFound -> state.copy(isLoading = false, notice = null, notFound = true)
                 NoticeDetailEvent.LoadFailed -> state.copy(isLoading = false, loadFailed = true)
             }
-
-        private companion object {
-            const val HTTP_NOT_FOUND = 404
-        }
     }

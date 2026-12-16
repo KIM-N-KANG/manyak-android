@@ -36,14 +36,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.common.entity.story.StoryVisibility
 import app.manyak.common.presentation.credit.LocalCreditPolicy
 import app.manyak.common.presentation.credit.LocalTrials
+import app.manyak.common.presentation.credit.attendanceMessage
 import app.manyak.common.presentation.credit.creditAmountText
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.create.presentation.component.CreateFunnelHeader
 import app.manyak.create.presentation.component.CreateStepIndicator
 import app.manyak.create.presentation.component.DraftSaveFeedback
@@ -92,7 +91,6 @@ fun CreateAdditionalInfoScreen(
     val currentOnLeaveFunnel by rememberUpdatedState(onLeaveFunnel)
     val currentOnBackToStoryline by rememberUpdatedState(onBackToStoryline)
     val currentOnOpenCreditCharge by rememberUpdatedState(onOpenCreditCharge)
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
     // 디바이스 뒤로가기도 앱 바 닫기와 같은 이탈 처리를 거친다.
@@ -108,26 +106,23 @@ fun CreateAdditionalInfoScreen(
         },
     )
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    CreateAdditionalInfoEffect.ReturnToStudioAfterSubmission -> currentOnSubmitted()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            CreateAdditionalInfoEffect.ReturnToStudioAfterSubmission -> currentOnSubmitted()
 
-                    CreateAdditionalInfoEffect.ShowSubmissionFailure ->
-                        Toast
-                            .makeText(context, CreateR.string.create_completion_error, Toast.LENGTH_SHORT)
-                            .show()
+            CreateAdditionalInfoEffect.ShowSubmissionFailure ->
+                Toast
+                    .makeText(context, CreateR.string.create_completion_error, Toast.LENGTH_SHORT)
+                    .show()
 
-                    is CreateAdditionalInfoEffect.ExitFunnel -> currentOnLeaveFunnel()
+            is CreateAdditionalInfoEffect.ExitFunnel -> currentOnLeaveFunnel()
 
-                    CreateAdditionalInfoEffect.NavigateBackToStoryline -> currentOnBackToStoryline()
+            CreateAdditionalInfoEffect.NavigateBackToStoryline -> currentOnBackToStoryline()
 
-                    CreateAdditionalInfoEffect.OpenCreditCharge -> currentOnOpenCreditCharge()
+            CreateAdditionalInfoEffect.OpenCreditCharge -> currentOnOpenCreditCharge()
 
-                    is CreateAdditionalInfoEffect.ShowAttendanceOutcome -> context.showAttendanceToast(effect.outcome)
-                }
-            }
+            is CreateAdditionalInfoEffect.ShowAttendanceOutcome ->
+                Toast.makeText(context, context.attendanceMessage(effect.outcome), Toast.LENGTH_SHORT).show()
         }
     }
 

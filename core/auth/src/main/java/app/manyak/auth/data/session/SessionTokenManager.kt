@@ -8,6 +8,7 @@ import app.manyak.auth.domain.AuthWork
 import app.manyak.auth.domain.SessionEndSignal
 import app.manyak.auth.domain.SessionGate
 import app.manyak.common.data.di.ApplicationScope
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.entity.session.SessionEndNotice
 import app.manyak.network.domain.SessionTokenAccess
 import app.manyak.network.entity.TokenAccess
@@ -192,8 +193,8 @@ class SessionTokenManager
 
         private fun Response<TokenResponseDto>.toFailureOutcome(): RefreshOutcome =
             when (code()) {
-                HTTP_UNAUTHORIZED -> endSession(SessionEndNotice.REAUTHENTICATION_REQUIRED, null)
-                HTTP_FORBIDDEN -> endSession(SessionEndNotice.ACCOUNT_SUSPENDED, null)
+                HttpStatus.UNAUTHORIZED -> endSession(SessionEndNotice.REAUTHENTICATION_REQUIRED, null)
+                HttpStatus.FORBIDDEN -> endSession(SessionEndNotice.ACCOUNT_SUSPENDED, null)
                 // 5xx 나 예상하지 못한 응답으로 세션을 폐기하지 않는다. 이 요청만 실패시킨다.
                 else -> RefreshOutcome.TransientFailure
             }
@@ -212,11 +213,6 @@ class SessionTokenManager
                 RefreshOutcome.TransientFailure -> TokenAccess.TemporarilyUnavailable
                 RefreshOutcome.SessionEnded -> TokenAccess.SessionEnded
             }
-
-        private companion object {
-            const val HTTP_UNAUTHORIZED = 401
-            const val HTTP_FORBIDDEN = 403
-        }
     }
 
 sealed interface RefreshOutcome {

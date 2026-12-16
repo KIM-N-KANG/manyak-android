@@ -2,7 +2,9 @@ package app.manyak.create.presentation.state
 
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.error.isContentRejected
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.entity.story.StoryVisibility
 import app.manyak.create.domain.PendingStoryCreationStore
 import app.manyak.create.domain.SimpleDraftStore
@@ -317,7 +319,7 @@ class StorylineGenerationStore
                     when {
                         // 같은 requestId 의 재시도가 서버 PENDING 과 겹쳤다(409). 실패가 아니라
                         // 진행 중이라는 뜻이므로 복구 폴링으로 결과를 되찾는다.
-                        result.error.isConflict() -> storylineRecoveryTarget.value = command
+                        result.error.serverStatus() == HttpStatus.CONFLICT -> storylineRecoveryTarget.value = command
 
                         // 상태 코드로 응답한 실패는 복구 대상이 아니다. 응답을 못 받은 네트워크
                         // 오류만 레코드를 보존한다(3-1 정리 규칙).
@@ -904,13 +906,8 @@ private fun StoryCharacterInput.toKeywordSnapshot(): KeywordCharacterSnapshot =
         customTags = customTags.map { KeywordCustomTagSnapshot(it, selected = true) },
     )
 
-/** requestId 재사용이 서버 `PENDING` 과 겹친 409 판정. */
-internal fun DomainError.isConflict(): Boolean = this is DomainError.Server && status == HTTP_CONFLICT
-
 /** 서버에서 실제로 생성이 돌고 있(었)을 수 있는 복구 대상 레코드인지. 임시 저장본은 아니다. */
 private fun PendingStoryCreation?.isInFlight(): Boolean = this is PendingStoryCreation.GeneratingStorylines
-
-private const val HTTP_CONFLICT = 409
 
 private const val REGENERATE_COOLDOWN_MILLIS = 500L
 

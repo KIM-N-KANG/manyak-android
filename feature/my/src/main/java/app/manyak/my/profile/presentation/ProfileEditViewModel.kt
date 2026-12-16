@@ -3,8 +3,9 @@ package app.manyak.my.profile.presentation
 import androidx.lifecycle.viewModelScope
 import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
-import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.common.entity.user.UserProfile
 import app.manyak.common.presentation.mvi.MviViewModel
@@ -259,8 +260,9 @@ class ProfileEditViewModel
                         is DomainResult.Failure -> {
                             dispatchEvent(ProfileEditEvent.SubmittingChanged(false))
                             when (result.error.serverStatus()) {
-                                HTTP_CONFLICT -> dispatchEvent(ProfileEditEvent.NicknameRejected(NicknameError.TAKEN))
-                                HTTP_BAD_REQUEST ->
+                                HttpStatus.CONFLICT ->
+                                    dispatchEvent(ProfileEditEvent.NicknameRejected(NicknameError.TAKEN))
+                                HttpStatus.BAD_REQUEST ->
                                     dispatchEvent(ProfileEditEvent.NicknameRejected(NicknameError.REJECTED))
                                 else -> dispatchEffect(ProfileEditEffect.ShowSaveFailed)
                             }
@@ -315,8 +317,3 @@ private fun NicknameViolation.toError(): NicknameError =
         NicknameViolation.TOO_SHORT -> NicknameError.TOO_SHORT
         NicknameViolation.INVALID_CHARACTER -> NicknameError.INVALID_CHARACTER
     }
-
-private fun DomainError.serverStatus(): Int? = (this as? DomainError.Server)?.status
-
-private const val HTTP_BAD_REQUEST = 400
-private const val HTTP_CONFLICT = 409

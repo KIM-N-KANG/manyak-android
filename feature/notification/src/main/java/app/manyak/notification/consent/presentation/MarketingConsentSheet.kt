@@ -15,10 +15,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.ManyakBottomSheet
 import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.component.ManyakTextButton
@@ -44,7 +42,6 @@ fun MarketingConsentSheet(
     viewModel: MarketingConsentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
     LaunchedEffect(viewModel, enabled) {
@@ -53,15 +50,11 @@ fun MarketingConsentSheet(
         }
     }
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    MarketingConsentEffect.SaveFailed -> {
-                        val messageRes = NotificationR.string.notification_settings_save_failed
-                        Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
-                    }
-                }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            MarketingConsentEffect.SaveFailed -> {
+                val messageRes = NotificationR.string.notification_settings_save_failed
+                Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
             }
         }
     }

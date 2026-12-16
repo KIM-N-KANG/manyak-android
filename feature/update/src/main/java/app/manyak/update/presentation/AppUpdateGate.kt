@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.ManyakConfirmDialog
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.theme.ManyakTheme
@@ -57,16 +54,11 @@ fun AppUpdateGate(
     content: @Composable () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    is AppUpdateEffect.OpenStore -> openStore(context, effect.storeUrl)
-                    AppUpdateEffect.StoreLinkUnavailable -> showStoreUnavailable(context)
-                }
-            }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            is AppUpdateEffect.OpenStore -> openStore(context, effect.storeUrl)
+            AppUpdateEffect.StoreLinkUnavailable -> showStoreUnavailable(context)
         }
     }
     if (state.requirement == AppUpdateRequirement.REQUIRED) {

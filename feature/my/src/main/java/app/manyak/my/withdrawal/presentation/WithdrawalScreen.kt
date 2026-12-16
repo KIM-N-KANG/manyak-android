@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,10 +25,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.ManyakCheckbox
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ScrollEdgeFade
@@ -47,17 +44,12 @@ fun WithdrawalScreen(
     viewModel: WithdrawalViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    WithdrawalEffect.Failed ->
-                        Toast.makeText(context, MyR.string.withdrawal_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            WithdrawalEffect.Failed ->
+                Toast.makeText(context, MyR.string.withdrawal_failed, Toast.LENGTH_SHORT).show()
         }
     }
 

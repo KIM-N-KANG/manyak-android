@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,9 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.FullscreenImageViewer
 import app.manyak.designsystem.component.LightSystemBarIcons
 import app.manyak.designsystem.component.LoadFailedContent
@@ -101,41 +99,36 @@ fun StoryDetailScreen(
     val currentOnEnterChat by rememberUpdatedState(onEnterChat)
     val currentOnStoryDeleted by rememberUpdatedState(onStoryDeleted)
     val currentOnCreatePersona by rememberUpdatedState(onCreatePersona)
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    is StoryDetailEffect.NavigateToChat -> currentOnEnterChat(effect.chatId)
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            is StoryDetailEffect.NavigateToChat -> currentOnEnterChat(effect.chatId)
 
-                    StoryDetailEffect.StoryDeleted -> {
-                        Toast.makeText(context, CommonR.string.studio_story_deleted, Toast.LENGTH_SHORT).show()
-                        currentOnStoryDeleted()
-                    }
-
-                    StoryDetailEffect.ShowDeleteFailed ->
-                        Toast.makeText(context, CommonR.string.studio_story_delete_failed, Toast.LENGTH_SHORT).show()
-
-                    StoryDetailEffect.ShowReportSubmitted ->
-                        Toast.makeText(context, ReportR.string.story_report_submitted, Toast.LENGTH_SHORT).show()
-
-                    StoryDetailEffect.ShowReportFailed ->
-                        Toast.makeText(context, ReportR.string.story_report_failed, Toast.LENGTH_SHORT).show()
-
-                    StoryDetailEffect.ShowChatStartFailed ->
-                        Toast.makeText(context, StoryR.string.story_detail_start_chat_failed, Toast.LENGTH_SHORT).show()
-
-                    StoryDetailEffect.ShowLikeFailed ->
-                        Toast.makeText(context, StoryR.string.story_detail_like_failed, Toast.LENGTH_SHORT).show()
-
-                    StoryDetailEffect.NavigateToPersonaCreate -> currentOnCreatePersona()
-
-                    StoryDetailEffect.ShowPersonaLimitReached ->
-                        Toast.makeText(context, CommonR.string.persona_limit_reached, Toast.LENGTH_SHORT).show()
-                }
+            StoryDetailEffect.StoryDeleted -> {
+                Toast.makeText(context, CommonR.string.studio_story_deleted, Toast.LENGTH_SHORT).show()
+                currentOnStoryDeleted()
             }
+
+            StoryDetailEffect.ShowDeleteFailed ->
+                Toast.makeText(context, CommonR.string.studio_story_delete_failed, Toast.LENGTH_SHORT).show()
+
+            StoryDetailEffect.ShowReportSubmitted ->
+                Toast.makeText(context, ReportR.string.story_report_submitted, Toast.LENGTH_SHORT).show()
+
+            StoryDetailEffect.ShowReportFailed ->
+                Toast.makeText(context, ReportR.string.story_report_failed, Toast.LENGTH_SHORT).show()
+
+            StoryDetailEffect.ShowChatStartFailed ->
+                Toast.makeText(context, StoryR.string.story_detail_start_chat_failed, Toast.LENGTH_SHORT).show()
+
+            StoryDetailEffect.ShowLikeFailed ->
+                Toast.makeText(context, StoryR.string.story_detail_like_failed, Toast.LENGTH_SHORT).show()
+
+            StoryDetailEffect.NavigateToPersonaCreate -> currentOnCreatePersona()
+
+            StoryDetailEffect.ShowPersonaLimitReached ->
+                Toast.makeText(context, CommonR.string.persona_limit_reached, Toast.LENGTH_SHORT).show()
         }
     }
 

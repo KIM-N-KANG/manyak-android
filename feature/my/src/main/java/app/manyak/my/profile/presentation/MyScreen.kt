@@ -30,6 +30,7 @@ import app.manyak.common.entity.auth.AuthProvider
 import app.manyak.common.entity.settings.ThemeMode
 import app.manyak.common.entity.user.AccountStatus
 import app.manyak.common.entity.user.UserProfile
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.BusinessInfoFooter
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.credit.CreditBalanceCard
@@ -89,19 +90,15 @@ fun MyScreen(
         }
     }
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                val message =
-                    when (effect) {
-                        is MyEffect.AccountLinked ->
-                            linkSucceeded.format(providerLabels[effect.provider].orEmpty())
-                        MyEffect.AccountAlreadyLinked -> linkAlreadyLinked
-                        MyEffect.AccountLinkFailed -> linkFailed
-                    }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        val message =
+            when (effect) {
+                is MyEffect.AccountLinked ->
+                    linkSucceeded.format(providerLabels[effect.provider].orEmpty())
+                MyEffect.AccountAlreadyLinked -> linkAlreadyLinked
+                MyEffect.AccountLinkFailed -> linkFailed
             }
-        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     MyContent(

@@ -38,4 +38,13 @@
     <string name="credit_reason_signup">가입 보상</string>
     <string name="credit_reason_story_creation">스토리 완성</string>
     <string name="credit_reason_unknown">이프 변동</string>
+    <string name="relative_time_days">%1$d일 전</string>
+    <string name="relative_time_hours">%1$d시간 전</string>
+    <string name="relative_time_just_now">방금 전</string>
+    <string name="relative_time_minutes">%1$d분 전</string>
+    <string name="relative_time_today">오늘</string>
+    <string name="relative_time_yesterday">어제</string>
+    <string name="attendance_outcome_rewarded">출석 체크 보상으로 %1$d 이프를 받았어요</string>
+    <string name="attendance_outcome_already">오늘은 이미 출석 체크했어요</string>
+    <string name="attendance_outcome_failed">출석 체크에 실패했어요</string>
 </resources>

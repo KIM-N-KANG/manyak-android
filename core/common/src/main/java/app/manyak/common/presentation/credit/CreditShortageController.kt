@@ -21,17 +21,6 @@ data class CreditShortageUiState(
     val isBusy: Boolean get() = isClaimingAttendance || isCharging
 }
 
-/** 시트의 출석 결과. 화면이 토스트로 알린다. */
-sealed interface AttendanceOutcome {
-    data class Rewarded(
-        val amount: Long,
-    ) : AttendanceOutcome
-
-    data object AlreadyDone : AttendanceOutcome
-
-    data object Failed : AttendanceOutcome
-}
-
 /**
  * 이프 부족 시트의 절차. 채팅방과 간편 제작이 같은 시트를 쓰므로 화면마다 되풀이하지 않고 여기 둔다.
  *
@@ -69,22 +58,16 @@ class CreditShortageController(
         job =
             scope.launch {
                 update((state ?: current).copy(isClaimingAttendance = true))
-                when (val result = attendance.claimAttendance()) {
-                    is DomainResult.Success -> {
-                        update(null)
-                        notify(
-                            if (result.value.rewarded) {
-                                AttendanceOutcome.Rewarded(result.value.amount ?: 0)
-                            } else {
-                                AttendanceOutcome.AlreadyDone
-                            },
-                        )
-                        profiles.refresh()
+                when (val outcome = attendance.claimAttendance().toAttendanceOutcome()) {
+                    AttendanceOutcome.Failed -> {
+                        state?.let { latest -> update(latest.copy(isClaimingAttendance = false)) }
+                        notify(outcome)
                     }
 
-                    is DomainResult.Failure -> {
-                        state?.let { latest -> update(latest.copy(isClaimingAttendance = false)) }
-                        notify(AttendanceOutcome.Failed)
+                    is AttendanceOutcome.Rewarded, AttendanceOutcome.AlreadyDone -> {
+                        update(null)
+                        notify(outcome)
+                        profiles.refresh()
                     }
                 }
             }

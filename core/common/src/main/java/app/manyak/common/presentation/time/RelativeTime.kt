@@ -1,4 +1,4 @@
-package app.manyak.chat.list.presentation
+package app.manyak.common.presentation.time
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -7,15 +7,15 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
-import app.manyak.chat.R as ChatR
+import app.manyak.common.R as CommonR
 
 /**
- * 카드가 그리는 마지막 활동 시각의 갈래.
+ * 목록이 그리는 지난 시각의 갈래.
  *
- * 경계는 웹 `formatRelativeDate` 와 같다 — 플랫폼 관례를 따라 다른 계단을 쓰면 같은 채팅의
- * 마지막 활동이 두 클라이언트에서 다른 시각으로 읽힌다.
+ * 경계는 웹 `formatRelativeDate` 와 같다. 플랫폼 관례를 따라 다른 계단을 쓰면 같은 항목의 시각이 두
+ * 클라이언트에서 다르게 읽힌다.
  */
-internal sealed interface RelativeTime {
+sealed interface RelativeTime {
     data object JustNow : RelativeTime
 
     data class Minutes(
@@ -44,15 +44,15 @@ internal sealed interface RelativeTime {
  * 순수 함수라, 여섯 경계를 단위 테스트로 고정할 수 있다.
  *
  * 앞의 세 갈래는 지난 시간으로, 뒤의 세 갈래는 **기기 시간대의 달력 날짜**로 센다. 12시간이 지나야
- * "오늘"·"어제"에 닿으므로, 오늘 오전에 진행한 채팅을 오후에 보면 "오늘"이 아니라 "n시간 전"이다.
+ * "오늘"과 "어제"에 닿으므로, 오늘 오전의 항목을 오후에 보면 "오늘"이 아니라 "n시간 전"이다.
  */
-internal fun relativeTimeOf(
+fun relativeTimeOf(
     epochMillis: Long,
     nowMillis: Long,
     timeZone: TimeZone = TimeZone.getDefault(),
 ): RelativeTime {
     val elapsedMillis = nowMillis - epochMillis
-    // 기기 시계가 서버보다 뒤처져 미래 시각이 와도 "방금 전"으로 읽는다 — 웹과 같은 처리다.
+    // 기기 시계가 서버보다 뒤처져 미래 시각이 와도 "방금 전"으로 읽는다. 웹과 같은 처리다.
     if (elapsedMillis < MILLIS_PER_MINUTE) return RelativeTime.JustNow
     if (elapsedMillis < MILLIS_PER_HOUR) return RelativeTime.Minutes((elapsedMillis / MILLIS_PER_MINUTE).toInt())
     if (elapsedMillis < RECENT_HOUR_LIMIT * MILLIS_PER_HOUR) {
@@ -67,25 +67,25 @@ internal fun relativeTimeOf(
 }
 
 @Composable
-internal fun RelativeTime.label(): String =
+fun RelativeTime.label(): String =
     when (this) {
-        RelativeTime.JustNow -> stringResource(ChatR.string.relative_time_just_now)
-        is RelativeTime.Minutes -> stringResource(ChatR.string.relative_time_minutes, value)
-        is RelativeTime.Hours -> stringResource(ChatR.string.relative_time_hours, value)
-        RelativeTime.Today -> stringResource(ChatR.string.relative_time_today)
-        RelativeTime.Yesterday -> stringResource(ChatR.string.relative_time_yesterday)
-        is RelativeTime.Days -> stringResource(ChatR.string.relative_time_days, value)
+        RelativeTime.JustNow -> stringResource(CommonR.string.relative_time_just_now)
+        is RelativeTime.Minutes -> stringResource(CommonR.string.relative_time_minutes, value)
+        is RelativeTime.Hours -> stringResource(CommonR.string.relative_time_hours, value)
+        RelativeTime.Today -> stringResource(CommonR.string.relative_time_today)
+        RelativeTime.Yesterday -> stringResource(CommonR.string.relative_time_yesterday)
+        is RelativeTime.Days -> stringResource(CommonR.string.relative_time_days, value)
         is RelativeTime.AbsoluteDate -> text
     }
 
-/** 지난 시간이 아니라 자정 경계를 몇 번 넘었는지를 센다 — 23시 55분과 0시 5분은 하루 차이다. */
+/** 지난 시간이 아니라 자정 경계를 몇 번 넘었는지를 센다. 23시 55분과 0시 5분은 하루 차이다. */
 private fun calendarDaysBetween(
     fromMillis: Long,
     toMillis: Long,
     timeZone: TimeZone,
 ): Int {
     val elapsedBetweenMidnights = startOfDayMillis(toMillis, timeZone) - startOfDayMillis(fromMillis, timeZone)
-    // 서머타임이 있는 시간대에서는 하루가 23·25시간이라 나눗셈이 딱 떨어지지 않는다.
+    // 서머타임이 있는 시간대에서는 하루가 23시간이나 25시간이라 나눗셈이 딱 떨어지지 않는다.
     return (elapsedBetweenMidnights.toDouble() / MILLIS_PER_DAY).roundToInt()
 }
 
@@ -102,10 +102,7 @@ private fun startOfDayMillis(
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-/**
- * 기기 시간대의 `YYYY-MM-DD`. 스토리 상세의 생성일이 서버 문자열의 UTC 날짜를 그대로 자르는 것과
- * 갈리는데, 이 자리는 웹과 같은 날짜를 보여야 하고 웹은 브라우저 시간대로 그린다.
- */
+/** 기기 시간대의 `YYYY-MM-DD`. 웹이 브라우저 시간대로 그리므로 UTC 날짜를 자르지 않는다. */
 private fun formatLocalDate(
     epochMillis: Long,
     timeZone: TimeZone,

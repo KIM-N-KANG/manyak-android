@@ -1,6 +1,7 @@
 package app.manyak.chat.data.sse
 
 import app.manyak.common.domain.error.DomainError
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.network.data.interceptor.SessionUnavailableException
 
 /**
@@ -22,14 +23,12 @@ internal fun sseDomainError(
         throwable is SessionUnavailableException -> DomainError.Unauthorized
         throwable != null -> DomainError.Network
         status == null -> DomainError.Unknown
-        status == HTTP_UNAUTHORIZED -> DomainError.Unauthorized
-        status == HTTP_FORBIDDEN -> DomainError.AccountSuspended
+        status == HttpStatus.UNAUTHORIZED -> DomainError.Unauthorized
+        status == HttpStatus.FORBIDDEN -> DomainError.AccountSuspended
         // 2xx 인데 실패로 들어온 경우는 본문이 `text/event-stream` 이 아니었다는 뜻이다. 재시도로
         // 낫지 않는 계약 불일치라 네트워크 실패와 구분한다.
         status in HttpSuccessRange -> DomainError.Serialization
         else -> DomainError.Server(status = status, code = null, requestId = requestId)
     }
 
-private const val HTTP_UNAUTHORIZED = 401
-private const val HTTP_FORBIDDEN = 403
 private val HttpSuccessRange = 200..299

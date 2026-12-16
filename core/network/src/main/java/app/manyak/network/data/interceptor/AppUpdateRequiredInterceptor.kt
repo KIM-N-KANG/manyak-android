@@ -1,5 +1,6 @@
 package app.manyak.network.data.interceptor
 
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.network.domain.AppUpdateRequiredSignal
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -19,11 +20,7 @@ class AppUpdateRequiredInterceptor
     ) : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val response = chain.proceed(chain.request())
-            if (response.code == HTTP_UPGRADE_REQUIRED) signal.get().onAppUpdateRequired()
+            if (response.code == HttpStatus.UPGRADE_REQUIRED) signal.get().onAppUpdateRequired()
             return response
-        }
-
-        private companion object {
-            const val HTTP_UPGRADE_REQUIRED = 426
         }
     }

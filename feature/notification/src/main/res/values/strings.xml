@@ -54,10 +54,4 @@
     <string name="inbox_tag_maintenance">점검</string>
     <string name="inbox_tag_event">이벤트</string>
     <string name="inbox_tag_promotion">혜택</string>
-    <string name="inbox_just_now">방금 전</string>
-    <string name="inbox_minutes_ago">%1$d분 전</string>
-    <string name="inbox_hours_ago">%1$d시간 전</string>
-    <string name="inbox_today">오늘</string>
-    <string name="inbox_yesterday">어제</string>
-    <string name="inbox_days_ago">%1$d일 전</string>
 </resources>

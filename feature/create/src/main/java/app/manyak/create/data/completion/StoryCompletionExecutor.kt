@@ -8,7 +8,9 @@ import app.manyak.common.data.di.ApplicationScope
 import app.manyak.common.domain.credit.TrialsRepository
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.error.isContentRejected
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.story.CreationProgressAccess
 import app.manyak.common.entity.story.CompletionFailure
 import app.manyak.common.entity.story.CompletionRequestSummary
@@ -210,7 +212,7 @@ class StoryCompletionExecutor
                     }
 
                 is DomainResult.Failure ->
-                    if (result.error.isNotFound()) {
+                    if (result.error.serverStatus() == HttpStatus.NOT_FOUND) {
                         if (notReceivedIsFailure) {
                             demote(work, requestId)
                         } else {
@@ -232,7 +234,3 @@ class StoryCompletionExecutor
             if (gate.commit(work) { requestStore.demoteToDraft(requestId) } == true) failures.tryEmit(failure)
         }
     }
-
-private fun DomainError.isNotFound(): Boolean = this is DomainError.Server && status == HTTP_NOT_FOUND
-
-private const val HTTP_NOT_FOUND = 404

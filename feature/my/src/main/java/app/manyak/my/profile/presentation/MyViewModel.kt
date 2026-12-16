@@ -7,6 +7,7 @@ import app.manyak.auth.domain.AccountLinkRepository
 import app.manyak.auth.domain.SessionRepository
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.settings.ThemePreferenceRepository
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.common.entity.auth.AuthProvider
@@ -241,8 +242,7 @@ class MyViewModel
 
 /** 409 두 종류는 안내가 다르다. 그 밖의 실패는 코드로 갈리지 않는다. */
 private fun DomainError.linkConflictCode(): String? =
-    (this as? DomainError.Server)?.takeIf { it.status == HTTP_CONFLICT }?.code
+    (this as? DomainError.Server)?.takeIf { it.status == HttpStatus.CONFLICT }?.code
 
 private const val CODE_LINKED_TO_OTHER_USER = "SOCIAL_ACCOUNT_LINKED_TO_OTHER_USER"
 private const val CODE_PROVIDER_ALREADY_LINKED = "PROVIDER_ALREADY_LINKED"
-private const val HTTP_CONFLICT = 409

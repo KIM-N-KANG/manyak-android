@@ -7,6 +7,7 @@ import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.analytics.entity.InviteCodeSource
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.my.invite.domain.InviteOnboardingRepository
@@ -183,9 +184,9 @@ internal fun sanitizeInviteCode(value: String): String =
 internal fun DomainError.inviteCodeMessageRes(): Int {
     if (this !is DomainError.Server) return MyR.string.invite_code_error_failed
     return when {
-        status == HTTP_BAD_REQUEST || status == HTTP_NOT_FOUND -> MyR.string.invite_code_error_not_found
-        status == HTTP_CONFLICT && code == CODE_SELF -> MyR.string.invite_code_error_self
-        status == HTTP_CONFLICT && code == CODE_ALREADY_REDEEMED -> MyR.string.invite_code_error_already_redeemed
+        status == HttpStatus.BAD_REQUEST || status == HttpStatus.NOT_FOUND -> MyR.string.invite_code_error_not_found
+        status == HttpStatus.CONFLICT && code == CODE_SELF -> MyR.string.invite_code_error_self
+        status == HttpStatus.CONFLICT && code == CODE_ALREADY_REDEEMED -> MyR.string.invite_code_error_already_redeemed
         else -> MyR.string.invite_code_error_failed
     }
 }
@@ -202,8 +203,5 @@ internal fun DomainError.inviteCodeErrorType(): String =
 /** 영문·숫자 8자. */
 internal const val INVITE_CODE_MAX_LENGTH = 8
 
-private const val HTTP_BAD_REQUEST = 400
-private const val HTTP_NOT_FOUND = 404
-private const val HTTP_CONFLICT = 409
 private const val CODE_SELF = "INVITE_SELF_CODE"
 private const val CODE_ALREADY_REDEEMED = "INVITE_ALREADY_REDEEMED"

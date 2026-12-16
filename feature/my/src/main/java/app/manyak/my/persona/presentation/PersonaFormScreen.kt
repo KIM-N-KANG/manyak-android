@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -30,10 +29,8 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.FocusScrollMargin
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakDetailHeader
@@ -121,25 +118,20 @@ private fun PersonaFormEffects(
     viewModel: PersonaFormViewModel,
     onDone: () -> Unit,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnDone by rememberUpdatedState(onDone)
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                val message =
-                    when (effect) {
-                        is PersonaFormEffect.Saved ->
-                            if (effect.isEdit) MyR.string.persona_updated else MyR.string.persona_created
-                        PersonaFormEffect.ShowLimitReached -> CommonR.string.persona_limit_reached
-                        is PersonaFormEffect.ShowSaveFailed ->
-                            if (effect.isEdit) MyR.string.persona_update_failed else MyR.string.persona_create_failed
-                    }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                if (effect is PersonaFormEffect.Saved) currentOnDone()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        val message =
+            when (effect) {
+                is PersonaFormEffect.Saved ->
+                    if (effect.isEdit) MyR.string.persona_updated else MyR.string.persona_created
+                PersonaFormEffect.ShowLimitReached -> CommonR.string.persona_limit_reached
+                is PersonaFormEffect.ShowSaveFailed ->
+                    if (effect.isEdit) MyR.string.persona_update_failed else MyR.string.persona_create_failed
             }
-        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        if (effect is PersonaFormEffect.Saved) currentOnDone()
     }
 }
 

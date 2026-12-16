@@ -25,13 +25,10 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import app.manyak.common.presentation.time.label
+import app.manyak.common.presentation.time.relativeTimeOf
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notification.inbox.entity.InboxNotification
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
-import java.util.concurrent.TimeUnit
 import app.manyak.notification.R as NotificationR
 
 @Composable
@@ -59,7 +56,7 @@ internal fun NotificationRow(
             Spacer(Modifier.weight(1f))
             item.createdAtMillis?.let {
                 Text(
-                    notificationTime(it),
+                    relativeTimeOf(it, System.currentTimeMillis()).label(),
                     style = ManyakTheme.typography.labelSmall,
                     color = ManyakTheme.colors.textSubtlest,
                 )
@@ -149,48 +146,3 @@ private val typeLabels =
     )
 
 internal fun InboxNotification.labelRes(): Int? = noticeTagLabels[noticeTag] ?: typeLabels[type]
-
-internal data class NotificationTime(
-    val label: Int? = null,
-    val amount: Long = 0,
-    val date: String = "",
-)
-
-internal fun notificationTimeValue(
-    at: Long,
-    now: Long,
-    zone: TimeZone = TimeZone.getDefault(),
-): NotificationTime {
-    val minutes = ((now - at) / MILLIS_PER_MINUTE).coerceAtLeast(0)
-    val dayMillis = TimeUnit.DAYS.toMillis(1)
-    val days =
-        Math.floorDiv(now + zone.getOffset(now), dayMillis) -
-            Math.floorDiv(at + zone.getOffset(at), dayMillis)
-    return when {
-        minutes < 1 -> NotificationTime(NotificationR.string.inbox_just_now)
-        minutes < MINUTES_PER_HOUR -> NotificationTime(NotificationR.string.inbox_minutes_ago, minutes)
-        minutes < RELATIVE_HOUR_LIMIT * MINUTES_PER_HOUR ->
-            NotificationTime(
-                NotificationR.string.inbox_hours_ago,
-                minutes / MINUTES_PER_HOUR,
-            )
-        days == 0L -> NotificationTime(NotificationR.string.inbox_today)
-        days == 1L -> NotificationTime(NotificationR.string.inbox_yesterday)
-        days < RELATIVE_DAY_LIMIT -> NotificationTime(NotificationR.string.inbox_days_ago, days)
-        else ->
-            NotificationTime(
-                date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }.format(Date(at)),
-            )
-    }
-}
-
-@Composable
-private fun notificationTime(at: Long): String {
-    val value = notificationTimeValue(at, System.currentTimeMillis())
-    return value.label?.let { stringResource(it, value.amount) } ?: value.date
-}
-
-private const val MILLIS_PER_MINUTE = 60_000
-private const val MINUTES_PER_HOUR = 60
-private const val RELATIVE_HOUR_LIMIT = 12
-private const val RELATIVE_DAY_LIMIT = 7

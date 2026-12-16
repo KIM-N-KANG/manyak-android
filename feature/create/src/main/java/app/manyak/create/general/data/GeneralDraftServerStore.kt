@@ -5,11 +5,12 @@ import app.manyak.common.data.di.IoDispatcher
 import app.manyak.common.data.time.toEpochMillisOrNull
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.create.data.api.StoryDraftCardDto
 import app.manyak.create.data.api.StoryDraftDetailDto
 import app.manyak.create.data.draft.StoryDraftRemote
-import app.manyak.create.data.draft.isNotFound
 import app.manyak.create.domain.StoryCreationRepository
 import app.manyak.create.entity.StoryDraftSave
 import app.manyak.create.general.data.api.GENERAL_DRAFT_SCHEMA_VERSION
@@ -118,7 +119,11 @@ class GeneralDraftServerStore
             }
             return when (val result = remote.detail(draftId)) {
                 is DomainResult.Failure ->
-                    if (result.error.isNotFound()) DomainResult.Success(GeneralDraftOpen.NotFound) else result
+                    if (result.error.serverStatus() == HttpStatus.NOT_FOUND) {
+                        DomainResult.Success(GeneralDraftOpen.NotFound)
+                    } else {
+                        result
+                    }
                 is DomainResult.Success -> result.value.toOpen()
             }
         }

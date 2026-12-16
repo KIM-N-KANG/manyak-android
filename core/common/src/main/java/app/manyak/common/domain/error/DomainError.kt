@@ -44,6 +44,9 @@ sealed interface DomainError {
     data object Unknown : DomainError
 }
 
+/** 서버가 오류로 응답했을 때의 상태. 응답을 받지 못했거나 다른 오류로 분류됐으면 null 이다. */
+fun DomainError.serverStatus(): Int? = (this as? DomainError.Server)?.status
+
 /**
  * AI 가 입력 수위를 이유로 생성을 거절했다(422). 같은 입력은 다시 거절되므로 재시도가 아니라 입력을 고치게 한다.
  * 서버가 이프와 게스트 횟수를 돌려준다.

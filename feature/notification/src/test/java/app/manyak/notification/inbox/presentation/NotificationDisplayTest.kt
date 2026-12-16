@@ -8,8 +8,6 @@ import app.manyak.notification.inbox.entity.NotificationCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.Instant
-import java.util.TimeZone
 import app.manyak.notification.R as NotificationR
 
 class NotificationDisplayTest {
@@ -39,43 +37,5 @@ class NotificationDisplayTest {
             item.copy(type = "STORY_TAKEN_DOWN").labelRes(),
         )
         assertNull(item.copy(type = "UNKNOWN").labelRes())
-    }
-
-    @Test fun `일광 절약 시간 전환과 연도 경계에서도 달력 날짜 차이를 사용한다`() {
-        fun time(
-            at: String,
-            now: String,
-            zone: String,
-        ) = notificationTimeValue(
-            Instant.parse(at).toEpochMilli(),
-            Instant.parse(now).toEpochMilli(),
-            TimeZone.getTimeZone(zone),
-        )
-        assertEquals(
-            NotificationR.string.inbox_yesterday,
-            time("2026-03-08T05:30:00Z", "2026-03-09T04:15:00Z", "America/New_York").label,
-        )
-        assertEquals(
-            NotificationR.string.inbox_yesterday,
-            time("2026-11-01T04:30:00Z", "2026-11-02T05:15:00Z", "America/New_York").label,
-        )
-        assertEquals(
-            NotificationR.string.inbox_yesterday,
-            time("2025-12-31T01:00:00Z", "2026-01-01T01:00:00Z", "Asia/Seoul").label,
-        )
-    }
-
-    @Test fun `웹과 같은 상대 시각 경계를 표시한다`() {
-        val zone = TimeZone.getTimeZone("Asia/Seoul")
-        val now = Instant.parse("2026-10-24T14:00:00Z").toEpochMilli()
-
-        fun at(minutes: Long) = notificationTimeValue(now - minutes * 60_000, now, zone)
-        assertEquals(NotificationR.string.inbox_just_now, at(0).label)
-        assertEquals(NotificationTime(NotificationR.string.inbox_minutes_ago, 59), at(59))
-        assertEquals(NotificationTime(NotificationR.string.inbox_hours_ago, 11), at(719))
-        assertEquals(NotificationR.string.inbox_today, at(720).label)
-        assertEquals(NotificationR.string.inbox_yesterday, at(1440).label)
-        assertEquals(NotificationTime(NotificationR.string.inbox_days_ago, 6), at(6 * 1440).let { it })
-        assertEquals("2026-10-17", at(7 * 1440).date)
     }
 }

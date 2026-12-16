@@ -11,18 +11,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.manyak.common.presentation.error.messageResOrNull
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.ManyakIconButton
 import app.manyak.designsystem.component.ManyakNeutralButton
 import app.manyak.designsystem.theme.ManyakTheme
@@ -39,29 +36,24 @@ fun NotificationInboxScreen(
     viewModel: NotificationInboxViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    LaunchedEffect(viewModel, owner) {
-        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    is NotificationInboxEffect.Navigate -> onNavigate(effect.destination)
-                    NotificationInboxEffect.ReadAllFailed ->
-                        Toast
-                            .makeText(
-                                context,
-                                NotificationR.string.inbox_read_failed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                    is NotificationInboxEffect.RefreshFailed ->
-                        Toast
-                            .makeText(
-                                context,
-                                effect.error.messageResOrNull() ?: NotificationR.string.inbox_load_failed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                }
-            }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            is NotificationInboxEffect.Navigate -> onNavigate(effect.destination)
+            NotificationInboxEffect.ReadAllFailed ->
+                Toast
+                    .makeText(
+                        context,
+                        NotificationR.string.inbox_read_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+            is NotificationInboxEffect.RefreshFailed ->
+                Toast
+                    .makeText(
+                        context,
+                        effect.error.messageResOrNull() ?: NotificationR.string.inbox_load_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
         }
     }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
