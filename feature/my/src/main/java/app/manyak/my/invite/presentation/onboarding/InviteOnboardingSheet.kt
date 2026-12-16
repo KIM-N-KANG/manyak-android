@@ -12,12 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +40,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.common.presentation.credit.LocalCreditPolicy
 import app.manyak.common.presentation.credit.creditAmountText
 import app.manyak.designsystem.component.ManyakBottomSheet
-import app.manyak.designsystem.component.ManyakProgressIndicator
+import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.keepKeyboardOnTap
 import app.manyak.designsystem.credit.creditAmountSentence
@@ -192,34 +188,12 @@ private fun InviteOnboardingActions(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
     ) {
-        Button(
+        ManyakPrimaryButton(
             modifier = Modifier.fillMaxWidth().heightIn(min = ManyakTheme.sizes.control),
+            label = stringResource(MyR.string.invite_onboarding_submit),
             onClick = onSubmit,
-            enabled = !isSubmitting,
-            shape = ManyakTheme.shapes.control,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = ManyakTheme.colors.brand,
-                    contentColor = ManyakTheme.colors.textInverse,
-                    disabledContainerColor = ManyakTheme.colors.brand,
-                    disabledContentColor = ManyakTheme.colors.textInverse,
-                ),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                // 진행 중에도 라벨 자리를 유지해 버튼 폭이 스피너 폭으로 줄지 않게 한다.
-                Text(
-                    modifier = Modifier.alpha(if (isSubmitting) 0f else 1f),
-                    text = stringResource(MyR.string.invite_onboarding_submit),
-                    style = ManyakTheme.typography.labelLarge,
-                )
-                if (isSubmitting) {
-                    ManyakProgressIndicator(
-                        modifier = Modifier.size(ManyakTheme.sizes.icon),
-                        color = ManyakTheme.colors.textInverse,
-                    )
-                }
-            }
-        }
+            loading = isSubmitting,
+        )
         ManyakTextButton(
             modifier = Modifier.fillMaxWidth().heightIn(min = ManyakTheme.sizes.control),
             onClick = onSkip,

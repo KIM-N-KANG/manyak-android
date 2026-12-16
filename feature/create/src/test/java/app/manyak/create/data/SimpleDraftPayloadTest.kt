@@ -115,6 +115,24 @@ class SimpleDraftPayloadTest {
     }
 
     @Test
+    fun `성별을 고르지 않아 필드가 빠진 키워드 초안도 연다`() {
+        val opened =
+            detail(
+                stage = "KEYWORD_DRAFT",
+                payload =
+                    """
+                    {"selectedGenreTagIds":[1],"customGenreTags":[],
+                     "protagonist":{"name":"","selectedTagIds":[2],"customTags":[]},
+                     "supportingCharacters":[{"name":"","selectedTagIds":[],"customTags":[]}]}
+                    """.trimIndent(),
+            ).toSimpleDraftOpen(json)
+
+        val record = (opened as SimpleDraftOpen.Found).record as PendingStoryCreation.KeywordDraft
+        assertNull(record.snapshot.protagonist.gender)
+        assertEquals(listOf(2L), record.snapshot.protagonist.selectedTagIds)
+    }
+
+    @Test
     fun `웹 스토리라인 초안은 상세의 생성 결과와 합쳐 추가 정보 단계로 연다`() {
         val opened =
             detail(

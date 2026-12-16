@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
+import app.manyak.designsystem.component.LoadMoreWhenListEnds
+import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
 import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
@@ -56,12 +57,11 @@ import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.StoryBadgeScale
 import app.manyak.designsystem.component.StoryGenreBadge
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.component.withRowListMargins
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notice.domain.isUnread
 import app.manyak.notice.entity.NoticeSummary
-import kotlinx.coroutines.flow.distinctUntilChanged
 import app.manyak.common.R as CommonR
 import app.manyak.notice.R as NoticeR
 
@@ -90,7 +90,7 @@ fun NoticeListScreen(
         }
     }
     Column(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        NoticeTopBar(onBack = onBack)
+        ManyakDetailHeader(titleRes = NoticeR.string.notice_title, onBack = onBack)
         NoticeListContent(
             state = state,
             onOpenNotice = onOpenNotice,
@@ -141,7 +141,13 @@ private fun NoticeRows(
 ) {
     val listState = rememberLazyListState()
     val now = remember(state.notices) { System.currentTimeMillis() }
-    LoadMoreWhenListEnds(listState = listState, state = state, onLoadMore = { onIntent(NoticeListIntent.LoadMore) })
+    // 실패한 뒤에는 자동으로 다시 요청하지 않는다. 끝에 머무는 동안 같은 실패를 반복하므로 목록 끝의 다시 시도가 이어받는다.
+    LoadMoreWhenListEnds(
+        listState = listState,
+        enabled = state.hasMore && !state.isLoadingMore && !state.loadMoreFailed && !state.isRefreshing,
+        aheadItems = LOAD_MORE_AHEAD_ITEMS,
+        onLoadMore = { onIntent(NoticeListIntent.LoadMore) },
+    )
     // 당김 새로고침은 그릴 목록이 있을 때만 — 골격·빈 상태·실패 자리는 당길 이유가 없다.
     ManyakPullToRefreshBox(
         modifier = modifier,
@@ -186,28 +192,6 @@ private fun NoticeLazyColumn(
                 LoadMoreFooter(isLoading = state.isLoadingMore, onRetry = { onIntent(NoticeListIntent.LoadMore) })
             }
         }
-    }
-}
-
-/**
- * 목록 끝에 닿으면 다음 커서를 잇는다. 실패한 뒤에는 자동으로 다시 요청하지 않는다 —
- * 끝에 머무는 동안 같은 실패를 반복하므로 목록 끝의 다시 시도가 이어받는다.
- */
-@Composable
-private fun LoadMoreWhenListEnds(
-    listState: LazyListState,
-    state: NoticeListUiState,
-    onLoadMore: () -> Unit,
-) {
-    val canLoadMore = state.hasMore && !state.isLoadingMore && !state.loadMoreFailed && !state.isRefreshing
-    LaunchedEffect(listState, canLoadMore) {
-        if (!canLoadMore) return@LaunchedEffect
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            val lastIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
-            lastIndex >= layout.totalItemsCount - 1 - LOAD_MORE_AHEAD_ITEMS
-        }.distinctUntilChanged()
-            .collect { nearEnd -> if (nearEnd) onLoadMore() }
     }
 }
 
@@ -292,7 +276,8 @@ private fun NoticeTitle(
 /** 줄 골격. 태그 배지, 제목, 게시일을 실제 줄과 같은 간격으로 둔다. 공지는 대부분 태그가 있어 배지 자리를 늘 둔다. */
 @Composable
 private fun NoticeListSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
     val loading = stringResource(NoticeR.string.notice_list_loading)
     Column(
         modifier =

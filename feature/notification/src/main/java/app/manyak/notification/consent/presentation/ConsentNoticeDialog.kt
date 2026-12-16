@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -16,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import app.manyak.designsystem.component.ManyakDialog
+import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notification.consent.entity.ConsentChange
 import app.manyak.notification.consent.entity.ConsentNotice
@@ -62,20 +61,10 @@ internal fun ConsentNoticeDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                ManyakPrimaryButton(
+                    label = stringResource(NotificationR.string.notification_consent_notice_confirm),
                     onClick = onDismiss,
-                    shape = ManyakTheme.shapes.control,
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = ManyakTheme.colors.brand,
-                            contentColor = ManyakTheme.colors.textInverse,
-                        ),
-                ) {
-                    Text(
-                        text = stringResource(NotificationR.string.notification_consent_notice_confirm),
-                        style = ManyakTheme.typography.labelLarge,
-                    )
-                }
+                )
             }
         }
     }

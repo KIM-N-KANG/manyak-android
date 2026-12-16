@@ -33,7 +33,7 @@ import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryBadgeScale
 import app.manyak.designsystem.component.StoryGenreBadge
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.story.R as StoryR
 
@@ -51,7 +51,8 @@ import app.manyak.story.R as StoryR
  */
 @Composable
 internal fun StoryDetailSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -69,7 +70,7 @@ internal fun StoryDetailSkeleton(modifier: Modifier = Modifier) {
 /** 표지와 제목 묶음. 본문의 개요 항목과 같은 중첩, 간격이다. */
 @Composable
 private fun SkeletonOverview(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -109,7 +110,7 @@ private fun SkeletonOverview(
 /** 라벨과 여러 줄 글로 된 섹션 하나. 주요 내용, 시작 상황 어느 쪽이 먼저 와도 같은 모양이다. */
 @Composable
 private fun SkeletonSection(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -134,7 +135,7 @@ private fun SkeletonSection(
 /** 장르 뱃지 줄. 높이는 상세와 같은 크기의 빈 뱃지로 잰다. */
 @Composable
 private fun SkeletonBadgeRow(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -155,7 +156,7 @@ private fun SkeletonBadgeRow(
  */
 @Composable
 private fun SkeletonStartChatCta(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val surface = ManyakTheme.colors.surface

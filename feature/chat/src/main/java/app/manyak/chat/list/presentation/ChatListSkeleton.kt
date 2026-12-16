@@ -24,7 +24,7 @@ import app.manyak.designsystem.component.ManyakMoreButtonPlaceholder
 import app.manyak.designsystem.component.STORY_THUMBNAIL_ASPECT_RATIO
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonTextLine
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.chat.R as ChatR
 
@@ -40,7 +40,8 @@ internal fun ChatListSkeleton(
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(ChatR.string.chat_list_loading)
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().semantics { contentDescription = description },
@@ -56,7 +57,7 @@ internal fun ChatListSkeleton(
 
 @Composable
 private fun RowPlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -108,7 +109,7 @@ private fun RowPlaceholder(
  * 같은 정렬로 버튼 자리를 비워 두어야 아래 미리보기 막대가 실제 줄 위치에 온다.
  */
 @Composable
-private fun TitleRowPlaceholder(alpha: Float) {
+private fun TitleRowPlaceholder(alpha: () -> Float) {
     val titleStyle = ManyakTheme.typography.bodyLargeStrong
     Row(
         modifier = Modifier.fillMaxWidth(),

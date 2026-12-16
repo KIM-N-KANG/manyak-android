@@ -20,10 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.Saver
@@ -35,12 +32,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.manyak.core.navigation.LegalDocument
-import app.manyak.designsystem.component.ManyakIconButton
+import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakProgressIndicator
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.theme.ManyakTheme
-import app.manyak.common.R as CommonR
 import app.manyak.designsystem.R as DesignsystemR
 import app.manyak.legal.R as LegalR
 
@@ -49,7 +45,6 @@ import app.manyak.legal.R as LegalR
  *
  * 문서 경로만 WebView에서 열고 외부 웹 링크는 브라우저로 전달한다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LegalDocumentScreen(
     document: LegalDocument,
@@ -70,29 +65,7 @@ fun LegalDocumentScreen(
                 .background(ManyakTheme.colors.surface)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(document.titleRes()),
-                    style = ManyakTheme.typography.bodyLargeStrong,
-                    color = ManyakTheme.colors.text,
-                )
-            },
-            navigationIcon = {
-                ManyakIconButton(
-                    iconRes = DesignsystemR.drawable.ic_arrow_back,
-                    contentDescription = stringResource(CommonR.string.common_back),
-                    onClick = onBack,
-                )
-            },
-            // 화면 루트에서 적용한 safeDrawing 인셋이 중복되지 않게 한다.
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors =
-                TopAppBarDefaults.topAppBarColors(
-                    containerColor = ManyakTheme.colors.surface,
-                    titleContentColor = ManyakTheme.colors.text,
-                ),
-        )
+        ManyakDetailHeader(titleRes = document.titleRes(), onBack = onBack)
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             LegalWebView(
                 url = state.url,

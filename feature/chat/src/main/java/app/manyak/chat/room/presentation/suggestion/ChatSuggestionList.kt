@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import app.manyak.chat.room.presentation.ChatSmallButton
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonSizedBy
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.text.storyAnnotatedString
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.chat.R as ChatR
@@ -311,7 +311,8 @@ private fun SuggestionHint(modifier: Modifier = Modifier) {
  */
 @Composable
 private fun ChoicesSkeleton(animated: Boolean) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
     repeat(SKELETON_COUNT) { index ->
         SuggestionRowLayout(
             modifier = Modifier.revealed(index, animated),

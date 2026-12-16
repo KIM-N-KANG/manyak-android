@@ -52,7 +52,7 @@ import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryCover
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.onboarding.R
 import kotlinx.coroutines.launch
@@ -224,7 +224,8 @@ internal fun CarouselSkeleton() {
         contentAlignment = Alignment.Center,
     ) {
         val cardWidth = carouselCardWidth(maxWidth, maxHeight)
-        val alpha = rememberSkeletonPulseAlpha()
+        val pulse = rememberSkeletonPulse()
+        val alpha = { pulse.value }
         Row(
             modifier = Modifier.wrapContentWidth(unbounded = true),
             horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.component),

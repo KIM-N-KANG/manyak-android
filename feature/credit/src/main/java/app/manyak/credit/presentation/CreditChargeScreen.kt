@@ -57,6 +57,7 @@ import app.manyak.common.presentation.credit.reasonLabel
 import app.manyak.common.presentation.credit.subtitle
 import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.credit.R
+import app.manyak.designsystem.component.LoadMoreWhenListEnds
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
 import app.manyak.designsystem.component.ScrollEdgeFade
@@ -64,11 +65,9 @@ import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.remainingForwardScrollPx
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
 import app.manyak.designsystem.component.rememberSkeletonPulse
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
 import app.manyak.designsystem.component.swipeBetweenTabs
 import app.manyak.designsystem.credit.CreditAmountText
 import app.manyak.designsystem.credit.CreditHistoryRow
-import app.manyak.designsystem.credit.LoadMoreWhenListEnds
 import app.manyak.designsystem.credit.creditHistoryItems
 import app.manyak.designsystem.theme.ManyakTheme
 import java.text.NumberFormat
@@ -208,12 +207,8 @@ private fun HeaderBalance(
                 }.clearAndSetSemantics {},
     ) {
         if (balance == null) {
-            // 숨어 있는 동안에도 맥동은 돌므로 값을 그리기 단계에서만 읽어 헤더를 프레임마다 다시 구성하지 않는다.
             val pulse = rememberSkeletonPulse()
-            SkeletonSizedBy(
-                alpha = 1f,
-                modifier = Modifier.width(HeaderSkeletonWidth).graphicsLayer { alpha = pulse.value },
-            ) {
+            SkeletonSizedBy(alpha = { pulse.value }, modifier = Modifier.width(HeaderSkeletonWidth)) {
                 CreditAmountText(amount = "", style = style, color = ManyakTheme.colors.text)
             }
         } else {
@@ -365,8 +360,9 @@ private fun CreditBalanceBox(
             // 마크와 수치 줄을 빈 값으로 그려 높이를 재야 잔액이 와도 아래 탭이 밀리지 않는다.
             // 상자가 늘 자리를 차지하므로 지연 구간에는 같은 크기의 빈 자리로 둔다.
             val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+            val pulse = if (showSkeleton) rememberSkeletonPulse() else null
             SkeletonSizedBy(
-                alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f,
+                alpha = { pulse?.value ?: 0f },
                 modifier = amountModifier.align(Alignment.End).width(BalanceSkeletonWidth),
             ) {
                 CreditAmountText(amount = "", style = amountStyle, color = ManyakTheme.colors.text)

@@ -32,7 +32,7 @@ import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryBadgeScale
 import app.manyak.designsystem.component.StoryGenreBadge
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.home.R as HomeR
 
@@ -94,7 +94,8 @@ internal fun HomeSectionsSkeleton(
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(HomeR.string.home_loading)
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().semantics { contentDescription = description },
@@ -122,7 +123,7 @@ internal fun HomeSectionsSkeleton(
 
 @Composable
 private fun CardPlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Column(

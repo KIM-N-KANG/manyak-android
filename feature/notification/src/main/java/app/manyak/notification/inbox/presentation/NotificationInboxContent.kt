@@ -23,9 +23,8 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -36,16 +35,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
+import app.manyak.designsystem.component.LoadMoreWhenListEnds
 import app.manyak.designsystem.component.ManyakPullToRefreshBox
 import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.component.swipeBetweenTabs
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notification.inbox.entity.NotificationCategory
-import kotlinx.coroutines.flow.distinctUntilChanged
 import app.manyak.notification.R as NotificationR
 
 @Composable
@@ -194,14 +193,13 @@ private fun LoadNextPage(
     page: InboxPageState,
     onIntent: (NotificationInboxIntent) -> Unit,
 ) {
-    val canLoad = page.nextCursor != null && !page.isLoading && page.error == null
-    LaunchedEffect(listState, canLoad, page.nextCursor) {
-        if (canLoad) {
-            snapshotFlow {
-                val layout = listState.layoutInfo
-                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 1
-            }.distinctUntilChanged().collect { if (it) onIntent(NotificationInboxIntent.LoadMore) }
-        }
+    // 조회 중 상태가 한 프레임 안에 지나가도 새 커서로 끝을 다시 판정해, 화면보다 짧은 목록이 이어서 불러오게 한다.
+    key(page.nextCursor) {
+        LoadMoreWhenListEnds(
+            listState = listState,
+            enabled = page.nextCursor != null && !page.isLoading && page.error == null,
+            onLoadMore = { onIntent(NotificationInboxIntent.LoadMore) },
+        )
     }
 }
 
@@ -242,7 +240,8 @@ private fun InboxEmpty(
 /** 카드 골격. 실제 목록과 같은 위 여백에 분류와 시각, 제목, 두 줄 본문을 [NotificationRow] 와 같은 간격으로 둔다. */
 @Composable
 private fun InboxSkeleton(modifier: Modifier) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
     val loading = stringResource(NotificationR.string.inbox_loading)
     Column(
         modifier

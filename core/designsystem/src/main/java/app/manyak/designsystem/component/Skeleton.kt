@@ -13,29 +13,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import app.manyak.designsystem.theme.ManyakTheme
 
-/** 골격 조각 하나. 한 화면의 조각들은 [rememberSkeletonPulseAlpha] 하나를 공유해 함께 맥동시킨다. */
+/**
+ * 골격 조각 하나. 한 화면의 조각들은 [rememberSkeletonPulse] 하나를 공유해 함께 맥동시킨다.
+ * [alpha] 는 그리기 단계에서만 읽어 맥동이 골격을 그린 화면을 프레임마다 다시 구성하지 않게 한다.
+ */
 @Composable
 fun SkeletonPlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
     shape: Shape = ManyakTheme.shapes.pill,
 ) {
     Box(
         modifier =
             modifier
-                .alpha(alpha)
-                .clip(shape)
+                .graphicsLayer {
+                    this.alpha = alpha()
+                    clip = true
+                }.clip(shape)
                 // 보조 배경색은 화면 바탕과 거의 같아 맥동으로 옅어지면 빈 화면과 구분되지 않는다.
                 .background(ManyakTheme.colors.border),
     )
@@ -47,7 +52,7 @@ fun SkeletonPlaceholder(
  */
 @Composable
 fun SkeletonSizedBy(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
     shape: Shape = ManyakTheme.shapes.pill,
     sizer: @Composable () -> Unit,
@@ -64,7 +69,7 @@ fun SkeletonSizedBy(
  */
 @Composable
 fun SkeletonTextLine(
-    alpha: Float,
+    alpha: () -> Float,
     style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
@@ -82,7 +87,7 @@ fun SkeletonTextLine(
  */
 @Composable
 fun SkeletonTextLines(
-    alpha: Float,
+    alpha: () -> Float,
     style: TextStyle,
     lines: Int,
     modifier: Modifier = Modifier,
@@ -109,16 +114,9 @@ private fun InvisibleSizer(content: @Composable () -> Unit) {
     Box(modifier = Modifier.alpha(0f).clearAndSetSemantics {}) { content() }
 }
 
-/** 정지한 회색 덩어리는 비어 있는 화면과 구분되지 않아, 옅게 맥동시켜 조회 중임을 드러낸다. */
-@Composable
-fun rememberSkeletonPulseAlpha(): Float {
-    val alpha by rememberSkeletonPulse()
-    return alpha
-}
-
 /**
- * [rememberSkeletonPulseAlpha] 의 상태. 실제 목록 옆에 골격을 잇는 곳은 값을 그리기 단계에서만 읽어야 맥동이
- * 목록 전체를 프레임마다 다시 구성하지 않는다.
+ * 정지한 회색 덩어리는 비어 있는 화면과 구분되지 않아, 옅게 맥동시켜 조회 중임을 드러낸다. 값은 골격 조각에
+ * `{ pulse.value }` 로 넘겨 그리기 단계에서만 읽는다.
  */
 @Composable
 fun rememberSkeletonPulse(): State<Float> {

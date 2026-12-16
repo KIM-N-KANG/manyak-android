@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,12 +31,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import app.manyak.designsystem.component.ManyakAddButton
 import app.manyak.designsystem.component.ManyakInputCounter
+import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.ManyakTextField
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.clearFocusOnTap
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.create.R as CreateR
 
@@ -92,8 +91,8 @@ internal fun KeywordChipSkeleton(
     modifier: Modifier = Modifier,
 ) {
     val visible = rememberDelayedProgressVisibility(inProgress = true)
-    val pulseAlpha = rememberSkeletonPulseAlpha()
-    val alpha = if (visible) pulseAlpha else 0f
+    val pulse = rememberSkeletonPulse()
+    val alpha = { if (visible) pulse.value else 0f }
     val density = LocalDensity.current
     // 글 폭은 sp 로 셈해 글자 크기를 키우면 실제 칩처럼 함께 넓어진다.
     val glyphWidth = ManyakTheme.typography.bodyMedium.fontSize * HANGUL_GLYPH_WIDTH_EM
@@ -184,17 +183,7 @@ internal fun AddKeywordDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = submit,
-                shape = ManyakTheme.shapes.control,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = ManyakTheme.colors.brand,
-                        contentColor = ManyakTheme.colors.textInverse,
-                    ),
-            ) {
-                Text(text = stringResource(CreateR.string.create_dialog_add), style = ManyakTheme.typography.labelLarge)
-            }
+            ManyakPrimaryButton(label = stringResource(CreateR.string.create_dialog_add), onClick = submit)
         },
         dismissButton = {
             ManyakTextButton(onClick = onDismiss) {

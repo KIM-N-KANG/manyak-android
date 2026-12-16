@@ -8,8 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -37,8 +37,19 @@ fun CreditAmountText(
     fullAmount: String? = null,
     pending: Boolean = false,
 ) {
+    val amountAlpha = creditAmountAlpha(pending)
     Row(
-        modifier = modifier.alpha(creditAmountAlpha(pending)),
+        modifier =
+            modifier.then(
+                if (pending) {
+                    Modifier.graphicsLayer {
+                        alpha = amountAlpha()
+                        clip = true
+                    }
+                } else {
+                    Modifier
+                },
+            ),
         horizontalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
         verticalAlignment = Alignment.CenterVertically,
     ) {

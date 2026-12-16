@@ -31,7 +31,7 @@ import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.StoryCover
 import app.manyak.designsystem.component.coverBackdrop
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.component.selectionRing
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.create.R as CreateR
@@ -76,11 +76,11 @@ internal fun ArtStyleSection(
 @Composable
 private fun ArtStyleSkeleton() {
     val visible = rememberDelayedProgressVisibility(inProgress = true)
-    val pulseAlpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
     ThreeColumnGrid(items = List(SKELETON_COUNT) { it }) { _, cellModifier ->
         SkeletonPlaceholder(
             modifier = cellModifier.aspectRatio(STORY_THUMBNAIL_ASPECT_RATIO),
-            alpha = if (visible) pulseAlpha else 0f,
+            alpha = { if (visible) pulse.value else 0f },
             shape = ManyakTheme.shapes.card,
         )
     }

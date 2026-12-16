@@ -57,7 +57,7 @@ import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.moreButtonTitleAlignment
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.persona.domain.parsePersonaDescription
 import app.manyak.my.persona.domain.personaFeatureSummary
@@ -256,7 +256,8 @@ private fun PersonaRow(
 private fun PersonaRowsSkeleton(modifier: Modifier = Modifier) {
     if (!rememberDelayedProgressVisibility(inProgress = true)) return
     val loading = stringResource(MyR.string.persona_list_loading)
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
     val nameStyle = ManyakTheme.typography.bodyLargeStrong
     Column(
         modifier =

@@ -21,7 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import java.text.NumberFormat
 import app.manyak.designsystem.R as DesignsystemR
@@ -72,8 +72,9 @@ fun CreditBalanceCard(
             } else {
                 // 잔액 줄이 비면 라벨이 카드 가운데로 내려갔다가 잔액이 올 때 올라간다. 같은 높이의 자리를 늘 둔다.
                 val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+                val pulse = if (showSkeleton) rememberSkeletonPulse() else null
                 SkeletonSizedBy(
-                    alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f,
+                    alpha = { pulse?.value ?: 0f },
                     modifier = Modifier.width(BalanceSkeletonWidth),
                 ) {
                     CreditAmountText(amount = "", style = amountStyle, color = ManyakTheme.colors.text)

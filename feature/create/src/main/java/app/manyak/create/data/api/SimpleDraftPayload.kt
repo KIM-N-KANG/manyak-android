@@ -93,7 +93,8 @@ internal data class KeywordPayload(
 @Serializable
 internal data class KeywordCharacterPayload(
     val name: String,
-    val gender: String?,
+    /** iOS는 고르지 않은 성별의 필드를 아예 싣지 않는다. */
+    val gender: String? = null,
     val selectedTagIds: List<Long>,
     val customTags: List<CustomTagPayload>,
 )
