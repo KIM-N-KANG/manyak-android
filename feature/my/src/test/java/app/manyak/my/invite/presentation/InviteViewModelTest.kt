@@ -12,14 +12,17 @@ import app.manyak.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import app.manyak.my.R as MyR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InviteViewModelTest {
@@ -134,10 +137,55 @@ class InviteViewModelTest {
             assertFalse(viewModel.uiState.value.isSubmitting)
         }
 
+    /** 잔액의 정본은 프로필이라 지급액을 더하지 않고 다시 읽는다. */
+    @Test
+    fun `등록에 성공하면 입력을 비우고 잔액을 다시 읽는다`() =
+        runTest {
+            val profile = FakeProfileRepository()
+            val viewModel = viewModel(FakeInviteRepository(), profile)
+            advanceUntilIdle()
+            viewModel.onIntent(InviteIntent.CodeChanged("ABCD1234"))
+            advanceUntilIdle()
+
+            viewModel.onIntent(InviteIntent.Redeem)
+            advanceUntilIdle()
+
+            assertEquals("", viewModel.uiState.value.code)
+            assertNull(viewModel.uiState.value.errorRes)
+            assertEquals(InviteEffect.Redeemed, withTimeoutOrNull(TIMEOUT_MILLIS) { viewModel.uiEffect.first() })
+            assertEquals(1, profile.refreshCount)
+        }
+
+    @Test
+    fun `등록에 실패하면 서버 코드에 맞는 문구를 보이고 입력을 남긴다`() =
+        runTest {
+            val invites = FakeInviteRepository()
+            invites.redeemResult =
+                DomainResult.Failure(DomainError.Server(status = 409, code = "INVITE_SELF_CODE", requestId = null))
+            val profile = FakeProfileRepository()
+            val viewModel = viewModel(invites, profile)
+            advanceUntilIdle()
+            viewModel.onIntent(InviteIntent.CodeChanged("ABCD1234"))
+            advanceUntilIdle()
+
+            viewModel.onIntent(InviteIntent.Redeem)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(MyR.string.invite_code_error_self, state.errorRes)
+            assertEquals("ABCD1234", state.code)
+            assertFalse(state.isSubmitting)
+            assertEquals(0, profile.refreshCount)
+        }
+
     private fun viewModel(
         invites: FakeInviteRepository,
         profile: FakeProfileRepository = FakeProfileRepository(),
     ): InviteViewModel = InviteViewModel(invites, profile, FakeShareLinkProvider, NoOpAnalytics)
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 1_000L
+    }
 }
 
 private object FakeShareLinkProvider : InviteShareLinkProvider {
@@ -149,6 +197,7 @@ private class FakeInviteRepository(
 ) : InviteRepository {
     var loadGate: CompletableDeferred<Unit>? = null
     var redeemGate: CompletableDeferred<Unit>? = null
+    var redeemResult: DomainResult<Unit> = DomainResult.Success(Unit)
     var loadCount = 0
         private set
     val redeemedCodes = mutableListOf<String>()
@@ -162,16 +211,19 @@ private class FakeInviteRepository(
     override suspend fun redeemInviteCode(code: String): DomainResult<Unit> {
         redeemedCodes += code
         redeemGate?.await()
-        return DomainResult.Success(Unit)
+        return redeemResult
     }
 }
 
 private class FakeProfileRepository : UserProfileRepository {
     var refreshGate: CompletableDeferred<Unit>? = null
+    var refreshCount = 0
+        private set
 
     override val profile = MutableStateFlow<UserProfile?>(null)
 
     override suspend fun refresh(): DomainResult<UserProfile> {
+        refreshCount++
         refreshGate?.await()
         return DomainResult.Failure(DomainError.Network)
     }
