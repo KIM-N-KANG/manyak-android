@@ -178,8 +178,8 @@ private fun GeneralEditorForm(
         onGenreExpanded = { onIntent(GeneralEditorIntent.ExpandGenres(it)) },
         onRetryGenres = { onIntent(GeneralEditorIntent.RetryGenres) },
         enabled = state.inputsEnabled,
-        tabsEnabled = !state.submitting && (!state.reviewing || editing),
-        submitting = state.submitting || state.reviewing,
+        tabsEnabled = state.submitStatus != GeneralSubmitStatus.SENDING && (!state.reviewing || editing),
+        submitting = state.submitStatus == GeneralSubmitStatus.SENDING || state.reviewing,
         submitLabel =
             stringResource(
                 if (editing) R.string.general_editor_save else R.string.general_editor_register,
@@ -203,10 +203,14 @@ private fun ReviewBanner(
     onRetry: () -> Unit,
 ) {
     val submission = state.submission
+    val unresolved =
+        when (state.submitStatus) {
+            GeneralSubmitStatus.RECORD_FAILED -> R.string.general_editor_acceptance_failed
+            GeneralSubmitStatus.UNKNOWN -> R.string.general_editor_submit_unknown
+            GeneralSubmitStatus.IDLE, GeneralSubmitStatus.SENDING -> null
+        }
     val title =
-        when {
-            state.acceptanceRecordFailed -> R.string.general_editor_acceptance_failed
-            state.uncertainSubmission -> R.string.general_editor_submit_unknown
+        unresolved ?: when {
             submission?.status == "PENDING" && editing -> R.string.general_editor_update_pending_title
             submission?.status == "PENDING" -> R.string.general_editor_reviewing
             submission?.status == "REJECTED" -> R.string.general_editor_rejected_title
@@ -214,7 +218,7 @@ private fun ReviewBanner(
             else -> null
         } ?: return
     // 검토 중은 기다리면 되는 상태라 회색으로, 통과하지 못했거나 확인하지 못한 상태는 위험 색으로 알린다.
-    val pending = submission?.status == "PENDING" && !state.acceptanceRecordFailed && !state.uncertainSubmission
+    val pending = submission?.status == "PENDING" && unresolved == null
     val accent = if (pending) ManyakTheme.colors.textSubtle else ManyakTheme.colors.textDanger
     Row(
         Modifier
@@ -248,7 +252,7 @@ private fun ReviewBanner(
                 )
             }
             ReviewNotices(state)
-            if (state.acceptanceRecordFailed) {
+            if (state.submitStatus == GeneralSubmitStatus.RECORD_FAILED) {
                 ManyakTextButton(onClick = onRetry) {
                     Text(stringResource(DesignsystemR.string.common_retry), style = ManyakTheme.typography.labelLarge)
                 }
