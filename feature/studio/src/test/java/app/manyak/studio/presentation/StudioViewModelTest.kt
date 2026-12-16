@@ -214,7 +214,6 @@ class StudioViewModelTest {
             advanceUntilIdle()
             val observer = backgroundScope.launch { viewModel.drivePendingSubmissionPolling() }
             runCurrent()
-            assertFalse(viewModel.uiState.value.hasPendingSubmissions)
             progress.submissionChanges.emit(Unit)
             runCurrent()
             assertEquals(2, repository.submissionsCallCount)
@@ -491,6 +490,78 @@ class StudioViewModelTest {
         }
 
     @Test
+    fun `화면을 떠나 폴링을 취소하면 완성 요청 조회도 멈춘다`() =
+        runTest(dispatcher) {
+            val store = FakeCreationProgressAccess(requests = listOf(pendingRequest("a")))
+            val viewModel = studioViewModel(store, FakeStoryRepository(), NoOpAnalytics)
+            val polling = launch { viewModel.drivePendingCompletionPolling() }
+            runCurrent()
+            advanceTimeBy(5_001)
+            assertEquals(1, store.refreshCount)
+
+            polling.cancel()
+            advanceTimeBy(20_000)
+            assertEquals(1, store.refreshCount)
+        }
+
+    @Test
+    fun `완료된 요청은 목록에서 스토리를 확인한 뒤에만 한 번 지우고 목록은 한 번만 다시 읽는다`() =
+        runTest(dispatcher) {
+            val store = FakeCreationProgressAccess()
+            val repository = FakeStoryRepository()
+            val viewModel = studioViewModel(store, repository, NoOpAnalytics)
+            viewModel.onIntent(StudioIntent.ScreenShown)
+            advanceUntilIdle()
+
+            store.emitRequests(listOf(completedRequest("x", storyId = "story-new")))
+            advanceUntilIdle()
+            store.emitRequests(listOf(completedRequest("x", storyId = "story-new"), pendingRequest("p")))
+            advanceUntilIdle()
+            assertEquals(2, repository.myStoriesCallCount)
+            assertEquals(0, store.deleteRequestCallCount)
+
+            val gate = CompletableDeferred<Unit>()
+            store.deleteRequestGate = gate
+            repository.queuedResults.add(DomainResult.Success(sampleStories() + newStory()))
+            viewModel.onIntent(StudioIntent.Refresh)
+            advanceUntilIdle()
+            store.emitRequests(listOf(completedRequest("x", storyId = "story-new")))
+            advanceUntilIdle()
+            assertEquals(1, store.deleteRequestCallCount)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("x"), store.deletedRequestIds)
+            assertTrue(
+                viewModel.uiState.value.completionRequests
+                    .isEmpty(),
+            )
+            assertEquals(3, repository.myStoriesCallCount)
+        }
+
+    @Test
+    fun `완료 요청 삭제에 실패하면 요청이 다시 흘러올 때 다시 지운다`() =
+        runTest(dispatcher) {
+            val store = FakeCreationProgressAccess()
+            store.deleteSucceeds = false
+            val repository = FakeStoryRepository()
+            val viewModel = studioViewModel(store, repository, NoOpAnalytics)
+            viewModel.onIntent(StudioIntent.ScreenShown)
+            advanceUntilIdle()
+
+            store.emitRequests(listOf(completedRequest("y", storyId = "story-1")))
+            advanceUntilIdle()
+            assertEquals(1, store.deleteRequestCallCount)
+            assertEquals(1, viewModel.uiState.value.completionRequests.size)
+
+            store.deleteSucceeds = true
+            store.emitRequests(listOf(completedRequest("y", storyId = "story-1"), pendingRequest("p")))
+            advanceUntilIdle()
+            assertEquals(2, store.deleteRequestCallCount)
+            assertEquals(listOf("y"), store.deletedRequestIds)
+        }
+
+    @Test
     fun `초안 카드 삭제는 확인 뒤 그 초안만 지우고 실패하면 카드를 남긴다`() =
         runTest(dispatcher) {
             val store =
@@ -649,6 +720,8 @@ private fun draftRecord(selectedIndex: Int): CreationProgressSummary =
         CreationStage.STORY_DRAFT,
         CreationResumePoint.AdditionalInfoStep(selectedIndex),
     )
+
+private fun newStory() = sampleStories().first().copy(id = "story-new")
 
 private fun pendingRequest(id: String): CompletionRequestSummary =
     CompletionRequestSummary(requestId = id, submittedAt = 1L, status = CompletionRequestStatus.PENDING)

@@ -31,6 +31,8 @@ internal class FakeCreationProgressAccess(
     var draftRefreshGate: CompletableDeferred<Unit>? = null
     val discarded = mutableListOf<Pair<String, Boolean>>()
     var deleteSucceeds = true
+    var deleteRequestCallCount = 0
+    var deleteRequestGate: CompletableDeferred<Unit>? = null
 
     fun emitRequests(requests: List<CompletionRequestSummary>) {
         requestState.value = requests
@@ -56,6 +58,8 @@ internal class FakeCreationProgressAccess(
     }
 
     override suspend fun deleteCompletionRequest(requestId: String): Boolean {
+        deleteRequestCallCount++
+        deleteRequestGate?.await()
         if (!deleteSucceeds) return false
         deletedRequestIds += requestId
         requestState.value = requestState.value.filterNot { it.requestId == requestId }
