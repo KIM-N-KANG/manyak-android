@@ -47,6 +47,21 @@ internal fun anchorPadFloor(
 ): Int = (viewportEndOffset - padOffset).coerceAtLeast(0)
 
 /**
+ * 진행 블록이 놓인 자리. 생성 중이 아니면 `null` 이다.
+ *
+ * 앵커는 이 값이 바뀔 때만 다시 건다. 다른 생성을 이어받아 블록이 옮겨 가면 새 자리를 잡고, 같은 생성을 다시
+ * 받거나 조각이 쌓이는 동안에는 사용자가 옮긴 스크롤을 끌어오지 않는다. 이어쓰기는 받는 동안 확정 목록이 바뀌지
+ * 않으므로 마지막 턴이 달라졌으면 그 사이 저장된 턴 뒤의 다른 생성이다. 저장 상태에 실리므로 문자열이다.
+ */
+internal fun streamingSlotOf(state: ChatRoomUiState): String? =
+    when (val kind = state.generation) {
+        null -> null
+        GenerationKind.Continue -> "continue:${state.turns.lastOrNull()?.id}"
+        is GenerationKind.Regenerate -> "regenerate:${kind.turnId}"
+        is GenerationKind.Edit -> "edit:${kind.turnId}"
+    }
+
+/**
  * 진행 중인 턴을 뷰포트 맨 위에 붙인다 — 조각이 늘어도 읽던 자리가 끌려 내려가지 않는다.
  *
  * **자리를 만드는 것과 앵커는 같은 측정 패스에 적용한다.** 순서를 나누면 자리가 없어 바닥에 걸리거나,
@@ -58,7 +73,7 @@ internal fun anchorPadFloor(
  * 모자라져 목록이 앵커를 놓고 되돌아간다. 사용자 스크롤은 높이를 바꾸지 않으므로 되잡기와 싸우지 않는다.
  *
  * 재생성과 입력 수정은 목록 끝이 아니라 **대상 턴 자리**를 맞춘다. 바뀌는 곳이 화면 밖이면 무엇이 다시 만들어지는지
- * 보이지 않는다.
+ * 보이지 않는다. 받는 중에 다른 생성을 이어받아 [streamingSlotOf] 가 바뀌면 새 자리로 다시 잡는다.
  */
 @Composable
 internal fun AnchorStreamingTurn(
@@ -69,17 +84,15 @@ internal fun AnchorStreamingTurn(
     padPx: MutableIntState,
 ) {
     val anchorIndex = anchorIndexOf(state = state, itemCount = itemCount, headerCount = headerCount)
+    val slot = streamingSlotOf(state)
     val anchor = rememberSaveable(saver = AnchorState.Saver) { AnchorState() }
 
     // 첫 앵커는 **전송이 그려지는 프레임 안**이어야 한다. LaunchedEffect 코루틴은 다음 프레임에 돌아
     // 옛 위치가 한 번 그려지고(깜빡임), SideEffect 는 컴포지션 적용 직후·그리기 전에 동기로 돈다.
     SideEffect {
-        if (!state.isStreaming) {
-            anchor.anchored = false
-            return@SideEffect
-        }
-        if (anchor.anchored) return@SideEffect
-        anchor.anchored = true
+        if (anchor.slot == slot) return@SideEffect
+        anchor.slot = slot
+        if (slot == null) return@SideEffect
         val viewport = listState.layoutInfo.viewportHeight()
         if (viewport > 0) {
             padPx.intValue = viewport
@@ -90,8 +103,8 @@ internal fun AnchorStreamingTurn(
         listState.requestScrollToItem(anchorIndex)
     }
 
-    LaunchedEffect(state.isStreaming) {
-        if (!state.isStreaming) return@LaunchedEffect
+    LaunchedEffect(slot) {
+        if (slot == null) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo }.collect { info ->
             val viewport = info.viewportHeight()
             if (viewport <= 0) return@collect
@@ -148,7 +161,7 @@ internal fun AnchorPad(padPx: IntState) {
 }
 
 /**
- * 스트림 하나의 앵커 기록 — 이미 걸었는지와 그때 기준으로 삼은 뷰포트 높이. 스냅샷 상태가 아니라
+ * 스트림 하나의 앵커 기록. 앵커를 건 진행 블록 자리와 그때 기준으로 삼은 뷰포트 높이다. 스냅샷 상태가 아니라
  * 재구성을 만들지 않는다.
  *
  * **구성 변경을 견뎌야 한다.** 재생성 직후의 첫 컴포지션에서는 목록을 아직 재지 않아 뷰포트가 0이라,
@@ -156,14 +169,14 @@ internal fun AnchorPad(padPx: IntState) {
  * 복원해야 되잡기가 실제로 높이가 바뀐 축(회전)에서만 돈다.
  */
 private class AnchorState(
-    var anchored: Boolean = false,
+    var slot: String? = null,
     var viewport: Int = 0,
 ) {
     companion object {
         val Saver: Saver<AnchorState, Any> =
             listSaver(
-                save = { anchor -> listOf<Any>(anchor.anchored, anchor.viewport) },
-                restore = { saved -> AnchorState(anchored = saved[0] as Boolean, viewport = saved[1] as Int) },
+                save = { anchor -> listOf<Any?>(anchor.slot, anchor.viewport) },
+                restore = { saved -> AnchorState(slot = saved[0] as String?, viewport = saved[1] as Int) },
             )
     }
 }

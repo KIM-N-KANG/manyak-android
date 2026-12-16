@@ -22,6 +22,7 @@ import app.manyak.testing.FakeAttendanceClaimer
 import app.manyak.testing.FakeCreditPolicyRepository
 import app.manyak.testing.FakeTrialsRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -110,13 +111,47 @@ class ChatRoomStreamTest {
             advanceUntilIdle()
             viewModel.onIntent(ChatRoomIntent.Sent)
             advanceUntilIdle()
-            assertEquals(0, trials.refreshCount)
+            val before = trials.refreshCount
 
             repository.queuedChatDetailResults += DomainResult.Success(detailWithTwoTurns())
             repository.streamEvents.send(ChatStreamEvent.Completed)
             advanceUntilIdle()
 
+            assertEquals(before + 1, trials.refreshCount)
+        }
+
+    @Test
+    fun `방에 들어오면 나가 있는 동안 쓴 체험이 보이게 체험 잔여를 다시 읽는다`() =
+        runTest(dispatcher) {
+            // 생성 중에 나가도 서버는 생성을 마치고 체험을 쓴다. 상세에는 생성 중인 턴이 남지 않는다.
+            val trials = FakeTrialsRepository()
+            viewModel(FakeChatRepository(), trials = trials)
+            advanceUntilIdle()
+
             assertEquals(1, trials.refreshCount)
+        }
+
+    @Test
+    fun `실패를 확정하는 동안 잠금을 두고 풀린 뒤에는 보내기를 받는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = startStreaming(repository)
+            val gate = CompletableDeferred<Unit>()
+            repository.chatDetailGate = gate
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            repository.streamEvents.send(ChatStreamEvent.Failed(DomainError.Unknown, "생성에 실패했어요"))
+            advanceUntilIdle()
+
+            // 재조회를 기다리는 동안 풀리면 그 사이 누른 보내기가 가드에 막혀 조용히 버려진다.
+            assertTrue(viewModel.uiState.value.isLocked)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLocked)
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertEquals(listOf("문을 연다", "문을 연다"), repository.streamedInputs)
         }
 
     @Test
@@ -333,6 +368,28 @@ class ChatRoomStreamTest {
             advanceUntilIdle()
 
             assertEquals(listOf("문을 연다"), repository.streamedInputs)
+        }
+
+    @Test
+    fun `잠금이 풀린 직후 보내기를 연타해도 요청이 하나다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = startStreaming(repository)
+            repository.queuedChatDetailResults += DomainResult.Success(detailWithTwoTurns())
+            repository.streamEvents.send(ChatStreamEvent.Completed)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLocked)
+
+            viewModel.onIntent(ChatRoomIntent.InputModeChanged(ChatInputMode.PLAIN))
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("한 번 더"))
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            // 보내면 입력이 비므로 다시 채워 둬야 잠금만으로 막는지 본다.
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("또 한 번"))
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertEquals(listOf("문을 연다", "한 번 더"), repository.streamedInputs)
         }
 
     @Test

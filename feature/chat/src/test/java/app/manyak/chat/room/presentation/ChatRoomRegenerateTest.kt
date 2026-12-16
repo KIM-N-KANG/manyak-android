@@ -147,6 +147,24 @@ class ChatRoomRegenerateTest {
         }
 
     @Test
+    fun `결과를 모른 채 끝난 재생성도 체험 잔여를 다시 읽는다`() =
+        runTest(dispatcher) {
+            // 상세만으로 성공을 가리지 못해도 서버는 생성과 과금을 마쳤을 수 있다.
+            val repository = FakeChatRepository()
+            val trials = FakeTrialsRepository()
+            repository.queuedChatDetailResults += DomainResult.Success(detail(listOf(turn())))
+            val viewModel = viewModel(repository, trials = trials)
+            advanceUntilIdle()
+            regenerate(viewModel)
+            val before = trials.refreshCount
+
+            repository.regenerateEvents.send(ChatStreamEvent.Interrupted)
+            advanceUntilIdle()
+
+            assertEquals(before + 1, trials.refreshCount)
+        }
+
+    @Test
     fun `완료되면 서버 확정본으로 바뀐다`() =
         runTest(dispatcher) {
             val repository = FakeChatRepository()
@@ -258,12 +276,13 @@ class ChatRoomRegenerateTest {
     private fun viewModel(
         repository: FakeChatRepository,
         profiles: FakeUserProfileRepository = FakeUserProfileRepository(),
+        trials: FakeTrialsRepository = FakeTrialsRepository(),
     ) = ChatRoomViewModel(
         chatId = "chat-1",
         chatRepository = repository,
         reportRepository = FakeReportRepository(),
         preferences = FakeChatPreferencesRepository(),
-        trialsRepository = FakeTrialsRepository(),
+        trialsRepository = trials,
         creditPolicyRepository = FakeCreditPolicyRepository(),
         profileRepository = profiles,
         attendance = FakeAttendanceClaimer(),

@@ -195,6 +195,26 @@ class ChatRoomEditForkTest {
         }
 
     @Test
+    fun `입력 수정 중 삭제에 실패했는데 그사이 수정이 저장됐으면 편집기를 닫는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = editStreaming(repository)
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+            repository.queuedChatDetailResults += DomainResult.Success(sampleChatDetail(turns = listOf(newTurn())))
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.editing)
+            assertFalse(viewModel.uiState.value.isLocked)
+            assertEquals(
+                listOf(3L),
+                viewModel.uiState.value.turns
+                    .map { turn -> turn.id },
+            )
+        }
+
+    @Test
     fun `마지막 턴을 고치면 응답만 바뀐다고 확인한다`() =
         runTest(dispatcher) {
             val viewModel = editing(FakeChatRepository(), twoTurns(), turnId = 2)
