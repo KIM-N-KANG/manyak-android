@@ -484,6 +484,10 @@ class CreateKeywordViewModel
                 state = { uiState.value },
                 onEvent = { dispatchEvent(it) },
             )
+
+        /** 이탈을 시작했으면 저장을 기다리는 동안 큐에 쌓인 뒤로가기와 확인은 버린다. */
+        private var isLeaving = false
+
         private val draftSaver =
             KeywordDraftSaver(
                 store = storylineGenerationStore,
@@ -589,6 +593,7 @@ class CreateKeywordViewModel
             when (intent) {
                 // 무엇을 잃는지에 따라 경고 문구가 갈린다. 입력한 것도 저장한 것도 없으면 묻지 않고 나간다.
                 CreateKeywordIntent.LeaveFunnel -> {
+                    if (isLeaving) return
                     val saved = storylineGenerationStore.hasSavedDraft()
                     val warning =
                         when {
@@ -606,6 +611,7 @@ class CreateKeywordViewModel
                 }
 
                 CreateKeywordIntent.ConfirmLeaveFunnel -> {
+                    if (isLeaving) return
                     analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.KEYWORD))
                     dispatchEvent(CreateKeywordEvent.ExitWarningChanged(null))
                     leaveFunnel()
@@ -692,6 +698,7 @@ class CreateKeywordViewModel
          * 복구 대상이 우선한다. 그 판정과 정리는 스토어가 소유하므로 여기서는 넘기기만 한다.
          */
         private suspend fun leaveFunnel() {
+            isLeaving = true
             // 저장은 취소하지 않고 끝날 때까지 기다린다 — 쓰기를 끊으면 무엇이 남았는지 알 수 없다.
             draftSaver.join()
             storylineGenerationStore.leaveFunnel()

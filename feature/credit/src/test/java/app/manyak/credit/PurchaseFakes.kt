@@ -88,11 +88,15 @@ internal class FakePurchaseCrediting(
     /** 결제를 띄운 상품과 회원 ID. */
     val launched = mutableListOf<Pair<String, String>>()
 
+    /** 주면 결제 화면을 띄우기 전에 이 값을 기다린다. Google Play 연결을 기다리는 동안을 흉내 낸다. */
+    var launchGate: CompletableDeferred<Unit>? = null
+
     override suspend fun launchPurchase(
         productId: String,
         memberId: String,
     ): Boolean {
         launched += productId to memberId
+        launchGate?.await()
         return launchResult
     }
 

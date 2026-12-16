@@ -90,8 +90,12 @@ internal open class FakeStoryCreationRepository(
     val queuedArtStylesResults = ArrayDeque<DomainResult<List<ArtStyle>>>()
     var artStylesCalls = 0
 
+    /** 있으면 화풍 목록 응답을 그때까지 붙잡는다. */
+    var artStylesGate: CompletableDeferred<Unit>? = null
+
     override suspend fun artStyles(): DomainResult<List<ArtStyle>> {
         artStylesCalls++
+        artStylesGate?.await()
         return queuedArtStylesResults.removeFirstOrNull() ?: DomainResult.Success(sampleArtStyles())
     }
 
@@ -167,6 +171,9 @@ internal class FakePendingStoryCreationStore(
     val all: List<StoredCreationDraft> get() = state.value
     val writes = mutableListOf<PendingStoryCreation>()
 
+    /** 있으면 기록 쓰기를 그때까지 붙잡는다. */
+    var writeGate: CompletableDeferred<Unit>? = null
+
     fun record(draftId: String): PendingStoryCreation? = state.value.firstOrNull { it.draftId == draftId }?.record
 
     override suspend fun claimUnowned() = Unit
@@ -181,6 +188,7 @@ internal class FakePendingStoryCreationStore(
         ownerId: String?,
         createdAt: Long?,
     ): Boolean {
+        writeGate?.await()
         if (!writeSucceeds || ownerId != FAKE_OWNER_ID) return false
         writes += record
         val existing = state.value.firstOrNull { it.draftId == draftId }

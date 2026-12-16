@@ -12,6 +12,7 @@ import app.manyak.credit.domain.CreditRepository
 import app.manyak.credit.entity.PurchaseOutcome
 import app.manyak.credit.sampleProducts
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -162,6 +163,41 @@ class CreditPurchaseViewModelTest {
             advanceUntilIdle()
 
             assertNull(fixture.viewModel.uiState.value.purchasingProductId)
+        }
+
+    @Test
+    fun `가격 버튼을 같은 프레임에 두 번 눌러도 결제 화면은 한 번만 띄운다`() =
+        runTest {
+            val fixture = fixture()
+            fixture.viewModel.onIntent(CreditChargeIntent.ScreenShown)
+            advanceUntilIdle()
+
+            fixture.viewModel.onIntent(CreditChargeIntent.Purchase("credit_1000"))
+            fixture.viewModel.onIntent(CreditChargeIntent.Purchase("credit_5000"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("credit_1000" to "user-1"), fixture.crediting.launched)
+        }
+
+    @Test
+    fun `Google Play 연결을 기다리는 동안에도 다른 입력을 처리하고 화면 복귀로 잠금을 풀지 않는다`() =
+        runTest {
+            val repository = FakeCreditPurchaseRepository()
+            val fixture = fixture(repository = repository)
+            fixture.viewModel.onIntent(CreditChargeIntent.ScreenShown)
+            advanceUntilIdle()
+            fixture.crediting.launchGate = CompletableDeferred()
+
+            fixture.viewModel.onIntent(CreditChargeIntent.Purchase("credit_1000"))
+            advanceUntilIdle()
+            fixture.viewModel.onIntent(CreditChargeIntent.ScreenResumed)
+            fixture.viewModel.onIntent(CreditChargeIntent.Purchase("credit_5000"))
+            fixture.viewModel.onIntent(CreditChargeIntent.RetryProducts)
+            advanceUntilIdle()
+
+            assertEquals(2, repository.productRequests)
+            assertEquals("credit_1000", fixture.viewModel.uiState.value.purchasingProductId)
+            assertEquals(listOf("credit_1000" to "user-1"), fixture.crediting.launched)
         }
 
     private class Fixture(

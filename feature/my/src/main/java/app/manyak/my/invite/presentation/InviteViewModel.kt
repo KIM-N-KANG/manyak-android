@@ -1,6 +1,7 @@
 package app.manyak.my.invite.presentation
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.viewModelScope
 import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.analytics.entity.InviteCodeSource
@@ -14,12 +15,12 @@ import app.manyak.my.invite.presentation.onboarding.inviteCodeErrorType
 import app.manyak.my.invite.presentation.onboarding.inviteCodeMessageRes
 import app.manyak.my.invite.presentation.onboarding.sanitizeInviteCode
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import app.manyak.my.R as MyR
 
 sealed interface InviteIntent {
-    data object Load : InviteIntent
-
     data object Retry : InviteIntent
 
     data class CodeChanged(
@@ -87,13 +88,16 @@ class InviteViewModel
     ) : MviViewModel<InviteIntent, InviteUiState, InviteEvent, InviteEffect>(
             InviteUiState(shareUrl = shareLinkProvider.shareUrl()),
         ) {
+        private var loadJob: Job? = null
+        private var redeemJob: Job? = null
+
         init {
             analytics.track(AnalyticsEvent.InviteViewed)
+            load()
         }
 
         override suspend fun handleIntent(intent: InviteIntent) {
             when (intent) {
-                InviteIntent.Load -> if (uiState.value.invite == null) load()
                 InviteIntent.Retry -> load()
                 is InviteIntent.CodeChanged -> dispatchEvent(InviteEvent.CodeChanged(sanitizeInviteCode(intent.code)))
                 InviteIntent.Redeem -> redeem()
@@ -116,17 +120,22 @@ class InviteViewModel
                 is InviteEvent.SubmitFailed -> state.copy(isSubmitting = false, errorRes = event.errorRes)
             }
 
-        private suspend fun load() {
-            dispatchEvent(InviteEvent.LoadStarted)
-            when (val result = inviteRepository.getMyInvite()) {
-                is DomainResult.Success -> dispatchEvent(InviteEvent.Loaded(result.value))
-                is DomainResult.Failure -> dispatchEvent(InviteEvent.LoadFailed)
-            }
+        private fun load() {
+            if (loadJob?.isActive == true) return
+            loadJob =
+                viewModelScope.launch {
+                    dispatchEvent(InviteEvent.LoadStarted)
+                    when (val result = inviteRepository.getMyInvite()) {
+                        is DomainResult.Success -> dispatchEvent(InviteEvent.Loaded(result.value))
+                        is DomainResult.Failure -> dispatchEvent(InviteEvent.LoadFailed)
+                    }
+                }
         }
 
         private suspend fun redeem() {
+            // 상태 플래그는 리듀서를 거친 뒤에야 참이 되므로 같은 프레임의 두 번째 누름은 작업 참조로 막는다.
+            if (redeemJob?.isActive == true) return
             val state = uiState.value
-            if (state.isSubmitting) return
             val code = state.code.trim()
             if (code.isEmpty()) {
                 dispatchEvent(InviteEvent.SubmitFailed(MyR.string.invite_code_error_empty))
@@ -134,24 +143,28 @@ class InviteViewModel
             }
             dispatchEvent(InviteEvent.SubmitStarted)
             analytics.track(AnalyticsEvent.InviteCodeSubmitted(InviteCodeSource.INVITE_PAGE))
-            when (val result = inviteRepository.redeemInviteCode(code)) {
-                is DomainResult.Success -> {
-                    analytics.track(AnalyticsEvent.InviteCodeSucceeded(InviteCodeSource.INVITE_PAGE))
-                    dispatchEvent(InviteEvent.SubmitSucceeded)
-                    dispatchEffect(InviteEffect.Redeemed)
-                    // 잔액 정본은 프로필이라 지급액을 더하지 않고 다시 읽는다.
-                    userProfileRepository.refresh()
-                }
+            redeemJob =
+                viewModelScope.launch {
+                    when (val result = inviteRepository.redeemInviteCode(code)) {
+                        is DomainResult.Success -> {
+                            analytics.track(AnalyticsEvent.InviteCodeSucceeded(InviteCodeSource.INVITE_PAGE))
+                            dispatchEvent(InviteEvent.SubmitSucceeded)
+                            dispatchEffect(InviteEffect.Redeemed)
+                            // 잔액 정본은 프로필이라 지급액을 더하지 않고 다시 읽는다. 입력창이 이미 다시 열렸으므로
+                            // 등록 작업과 떼어 다음 등록을 막지 않는다.
+                            viewModelScope.launch { userProfileRepository.refresh() }
+                        }
 
-                is DomainResult.Failure -> {
-                    analytics.track(
-                        AnalyticsEvent.InviteCodeFailed(
-                            InviteCodeSource.INVITE_PAGE,
-                            result.error.inviteCodeErrorType(),
-                        ),
-                    )
-                    dispatchEvent(InviteEvent.SubmitFailed(result.error.inviteCodeMessageRes()))
+                        is DomainResult.Failure -> {
+                            analytics.track(
+                                AnalyticsEvent.InviteCodeFailed(
+                                    InviteCodeSource.INVITE_PAGE,
+                                    result.error.inviteCodeErrorType(),
+                                ),
+                            )
+                            dispatchEvent(InviteEvent.SubmitFailed(result.error.inviteCodeMessageRes()))
+                        }
+                    }
                 }
-            }
         }
     }

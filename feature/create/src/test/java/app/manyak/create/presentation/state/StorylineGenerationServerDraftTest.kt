@@ -25,10 +25,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,6 +98,82 @@ class StorylineGenerationServerDraftTest {
             assertEquals(0, (saved.record as PendingStoryCreation.Draft).progress.selectedStorylineIndex)
             assertNull(local.current)
             assertEquals(DraftSaveStatus.SAVED, store.draftSave.value.status)
+        }
+
+    @Test
+    fun `이탈은 응답을 기다리는 임시 저장을 끊지 않고 끝난 뒤에 떠난다`() =
+        runTest {
+            val store = store()
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            server.gate = CompletableDeferred()
+
+            store.markStorylineSelected(0)
+            store.saveDraft()
+            runCurrent()
+            val leaving = launch { store.leaveFunnel() }
+            runCurrent()
+            server.gate?.complete(Unit)
+            advanceUntilIdle()
+
+            assertTrue(leaving.isCompleted)
+            val saved = server.stored[TEST_DRAFT_ID]?.first as PendingStoryCreation.Draft
+            assertEquals(0, saved.progress.selectedStorylineIndex)
+        }
+
+    @Test
+    fun `임시 저장 응답이 오지 않아도 이탈은 5초 뒤에 떠난다`() =
+        runTest {
+            val store = store()
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            server.gate = CompletableDeferred()
+
+            store.markStorylineSelected(0)
+            store.saveDraft()
+            runCurrent()
+            val leaving = launch { store.leaveFunnel() }
+            advanceTimeBy(4_999)
+            assertFalse(leaving.isCompleted)
+            advanceTimeBy(2)
+
+            assertTrue(leaving.isCompleted)
+            assertEquals(StorylineGenerationState.Idle, store.state.value)
+        }
+
+    @Test
+    fun `서버 저장은 실제로 쓴 저장에만 저장 완료를 알린다`() =
+        runTest {
+            val store = store()
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            var saved = 0
+            val onSaved: () -> Unit = { saved++ }
+
+            store.markStorylineSelected(0)
+            server.queuedResults += StoryDraftSave.Failed
+            store.saveDraft(onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(0, saved)
+
+            store.saveDraft(onSaved = onSaved)
+            advanceUntilIdle()
+            store.saveDraft(notify = false, onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(1, saved)
+
+            store.updateActiveStoryline(1)
+            server.queuedResults += StoryDraftSave.Conflict(5)
+            store.saveDraft(onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(1, saved)
+            server.stored[TEST_DRAFT_ID] = PendingStoryCreation.KeywordDraft(keyword("다른 기기")) to 5
+            store.resolveConflict(overwrite = true, onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(2, saved)
         }
 
     @Test

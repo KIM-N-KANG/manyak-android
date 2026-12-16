@@ -261,6 +261,9 @@ class CreateStorylineViewModel
         /** 서버 저장의 실패와 충돌 뒤 덮어쓰기 성공 안내. */
         val draftMessages = storylineGenerationStore.draftMessages
 
+        /** 스토어가 실제로 쓰기에 성공했을 때만 부른다. */
+        private val trackDraftSaved = { analytics.track(AnalyticsEvent.DraftSaved(CreateStep.STORYLINE_SELECT)) }
+
         init {
             analytics.track(AnalyticsEvent.StoryCreateStepViewed(CreateStep.STORYLINE_SELECT))
             enter()
@@ -389,6 +392,8 @@ class CreateStorylineViewModel
          * 확인이다. 저장할 것도 저장된 것도 없으면 묻지 않고 나간다.
          */
         private suspend fun leaveFunnel(confirmed: Boolean) {
+            // 이탈을 시작했으면 저장을 기다리는 동안 큐에 쌓인 뒤로가기와 확인은 버린다.
+            if (isLeaving) return
             val warning =
                 when {
                     confirmed -> null
@@ -402,11 +407,8 @@ class CreateStorylineViewModel
                 dispatchEvent(CreateStorylineEvent.ExitWarningChanged(warning))
                 return
             }
-            if (confirmed) {
-                dispatchEvent(CreateStorylineEvent.ExitWarningChanged(null))
-            } else {
-                analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT))
-            }
+            if (confirmed) dispatchEvent(CreateStorylineEvent.ExitWarningChanged(null))
+            analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT))
             isLeaving = true
             storylineGenerationStore.leaveFunnel()
             dispatchEffect(CreateStorylineEffect.ExitFunnel)
@@ -480,13 +482,12 @@ class CreateStorylineViewModel
             state: CreateStorylineUiState,
         ) {
             when (intent) {
-                CreateStorylineIntent.SaveDraft -> storylineGenerationStore.saveDraft()
-                CreateStorylineIntent.SaveDraftInBackground -> storylineGenerationStore.saveDraft(notify = false)
+                CreateStorylineIntent.SaveDraft -> storylineGenerationStore.saveDraft(onSaved = trackDraftSaved)
+                CreateStorylineIntent.SaveDraftInBackground ->
+                    storylineGenerationStore.saveDraft(notify = false, onSaved = trackDraftSaved)
                 CreateStorylineIntent.RetryEntry -> if (state.entryFailed) enter()
                 is CreateStorylineIntent.ResolveDraftConflict ->
-                    storylineGenerationStore.resolveConflict(
-                        intent.overwrite,
-                    )
+                    storylineGenerationStore.resolveConflict(intent.overwrite, onSaved = trackDraftSaved)
             }
         }
 
@@ -648,9 +649,6 @@ private fun CreateStorylineIntent.analyticsEvent(
                 ?.takeIf { index in state.storylines.indices }
                 ?.let { AnalyticsEvent.StorylineTabSelected(it, index) }
         CreateStorylineIntent.Regenerate -> creationId?.let(AnalyticsEvent::RegenerateStorylineButtonClicked)
-        CreateStorylineIntent.SaveDraft, CreateStorylineIntent.SaveDraftInBackground ->
-            AnalyticsEvent.DraftSaved(CreateStep.STORYLINE_SELECT)
-        CreateStorylineIntent.ConfirmLeaveFunnel -> AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT)
         CreateStorylineIntent.ShowSelectedKeywords -> creationId?.let(AnalyticsEvent::SelectedTagsButtonClicked)
         CreateStorylineIntent.ConfirmSelection ->
             creationId

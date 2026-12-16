@@ -14,6 +14,7 @@ import app.manyak.create.general.data.GeneralReviewWatch
 import app.manyak.create.general.entity.GeneralDraftOpen
 import app.manyak.create.testing.FakeStoryCreationRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -181,12 +182,88 @@ class GeneralStoryViewModelTest {
             model.onIntent(GeneralEditorIntent.SaveDraft())
             advanceUntilIdle()
             advanceTimeBy(2_001)
+            model.onIntent(
+                GeneralEditorIntent.ChangeForm(
+                    model.uiState.value.form
+                        .copy(title = "고친 제목"),
+                ),
+            )
             model.onIntent(GeneralEditorIntent.SaveDraft(false))
             advanceUntilIdle()
             assertEquals(listOf(3, 4), drafts.baseVersions)
             model.onIntent(GeneralEditorIntent.Submit)
             advanceUntilIdle()
             assertEquals(listOf<String?>("draft"), repository.draftIds)
+        }
+
+    @Test
+    fun a_background_save_during_a_button_save_sends_the_newer_input_after_it() =
+        runTest(dispatcher) {
+            val drafts = GeneralDraftStoreFake().apply { gate = CompletableDeferred() }
+            val model = model(drafts = drafts)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            advanceUntilIdle()
+            model.onIntent(
+                GeneralEditorIntent.ChangeForm(
+                    model.uiState.value.form
+                        .copy(title = "고친 제목"),
+                ),
+            )
+            model.onIntent(GeneralEditorIntent.SaveDraft(false))
+            advanceUntilIdle()
+            assertEquals(1, drafts.saves)
+
+            drafts.gate?.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(3, 4), drafts.baseVersions)
+            assertEquals("고친 제목", drafts.form.title)
+        }
+
+    @Test
+    fun a_background_save_after_an_unchanged_button_save_does_not_write_again() =
+        runTest(dispatcher) {
+            val drafts = GeneralDraftStoreFake().apply { gate = CompletableDeferred() }
+            val model = model(drafts = drafts)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft(false))
+            advanceUntilIdle()
+            drafts.gate?.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, drafts.saves)
+        }
+
+    @Test
+    fun the_two_second_lock_stops_the_button_but_not_a_background_save() =
+        runTest(dispatcher) {
+            val drafts = GeneralDraftStoreFake()
+            val model = model(drafts = drafts)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            runCurrent()
+            assertTrue(model.uiState.value.saveLocked)
+            model.onIntent(
+                GeneralEditorIntent.ChangeForm(
+                    model.uiState.value.form
+                        .copy(title = "고친 제목"),
+                ),
+            )
+            model.onIntent(GeneralEditorIntent.SaveDraft(false))
+            runCurrent()
+            assertEquals(2, drafts.saves)
+            assertEquals("고친 제목", drafts.form.title)
+
+            model.onIntent(
+                GeneralEditorIntent.ChangeForm(
+                    model.uiState.value.form
+                        .copy(title = "다시 고친 제목"),
+                ),
+            )
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            runCurrent()
+            assertEquals(2, drafts.saves)
         }
 
     @Test
@@ -202,6 +279,48 @@ class GeneralStoryViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf(3, 7), drafts.baseVersions)
             assertEquals(null, model.uiState.value.draftConflictVersion)
+            assertEquals(
+                GeneralEditorEffect.Message(GeneralEditorMessage.DRAFT_SAVED),
+                model.uiEffect.first(),
+            )
+        }
+
+    @Test
+    fun overwrite_during_a_queued_background_save_is_sent_after_it() =
+        runTest(dispatcher) {
+            val first = CompletableDeferred<Unit>()
+            val drafts =
+                GeneralDraftStoreFake().apply {
+                    gate = first
+                    saveResults += StoryDraftSave.Conflict(7)
+                    // 줄 선 저장의 응답이 버전을 바꿔도 덮어쓰기는 충돌이 알려 준 버전을 기준으로 보낸다.
+                    saveResults += StoryDraftSave.Saved(4)
+                }
+            val model = model(drafts = drafts)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            advanceUntilIdle()
+            model.onIntent(
+                GeneralEditorIntent.ChangeForm(
+                    model.uiState.value.form
+                        .copy(title = "고친 제목"),
+                ),
+            )
+            model.onIntent(GeneralEditorIntent.SaveDraft(false))
+            advanceUntilIdle()
+            val second = CompletableDeferred<Unit>()
+            drafts.gate = second
+            first.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(7, model.uiState.value.draftConflictVersion)
+
+            model.onIntent(GeneralEditorIntent.ResolveDraftConflict(overwrite = true))
+            advanceUntilIdle()
+            second.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(3, 3, 7), drafts.baseVersions)
+            assertEquals("고친 제목", drafts.form.title)
             assertEquals(
                 GeneralEditorEffect.Message(GeneralEditorMessage.DRAFT_SAVED),
                 model.uiEffect.first(),

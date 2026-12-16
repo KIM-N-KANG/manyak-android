@@ -1,6 +1,9 @@
 package app.manyak.create.storyline.presentation
 
+import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.domain.NoOpAnalytics
+import app.manyak.analytics.entity.AnalyticsEvent
+import app.manyak.analytics.entity.CreateStep
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.create.entity.CreationProgress
@@ -17,8 +20,10 @@ import app.manyak.create.testing.TEST_DRAFT_ID
 import app.manyak.create.testing.sampleGenerationInput
 import app.manyak.create.testing.sampleStorylineGeneration
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -349,6 +354,102 @@ class CreateStorylineViewModelTest {
 
             assertEquals(1, (pendingStore.current as PendingStoryCreation.Draft).progress.activeStorylineIndex)
             assertFalse(viewModel.draftSave.value.hasUnsavedChanges)
+        }
+
+    @Test
+    fun `임시 저장 이벤트는 실제로 쓴 저장에만 보낸다`() =
+        runTest(dispatcher) {
+            val repository = FakeStoryCreationRepository()
+            val pendingStore = FakePendingStoryCreationStore()
+            val store =
+                StorylineGenerationStore(
+                    repository,
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            val tracked = mutableListOf<AnalyticsEvent>()
+            val analytics =
+                object : Analytics {
+                    override fun track(event: AnalyticsEvent) {
+                        tracked += event
+                    }
+                }
+            val viewModel =
+                CreateStorylineViewModel(TEST_DRAFT_ID, store, repository, analytics, FakeCreateTutorialProgress())
+            advanceUntilIdle()
+            viewModel.onIntent(CreateStorylineIntent.SelectStoryline(1))
+            advanceUntilIdle()
+
+            pendingStore.writeSucceeds = false
+            viewModel.onIntent(CreateStorylineIntent.SaveDraft)
+            advanceUntilIdle()
+            pendingStore.writeSucceeds = true
+            viewModel.onIntent(CreateStorylineIntent.SaveDraft)
+            advanceUntilIdle()
+            repeat(2) {
+                viewModel.onIntent(CreateStorylineIntent.SaveDraftInBackground)
+                advanceUntilIdle()
+            }
+
+            assertEquals(
+                listOf(AnalyticsEvent.DraftSaved(CreateStep.STORYLINE_SELECT)),
+                tracked.filterIsInstance<AnalyticsEvent.DraftSaved>(),
+            )
+        }
+
+    @Test
+    fun `저장을 기다리는 이탈 중에 다시 뒤로 가도 이탈은 한 번만 일어난다`() =
+        runTest(dispatcher) {
+            val repository = FakeStoryCreationRepository()
+            val pendingStore = FakePendingStoryCreationStore()
+            val store =
+                StorylineGenerationStore(
+                    repository,
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            val tracked = mutableListOf<AnalyticsEvent>()
+            val analytics =
+                object : Analytics {
+                    override fun track(event: AnalyticsEvent) {
+                        tracked += event
+                    }
+                }
+            val viewModel =
+                CreateStorylineViewModel(TEST_DRAFT_ID, store, repository, analytics, FakeCreateTutorialProgress())
+            val effects = mutableListOf<CreateStorylineEffect>()
+            backgroundScope.launch { viewModel.uiEffect.collect(effects::add) }
+            advanceUntilIdle()
+            viewModel.onIntent(CreateStorylineIntent.SelectStoryline(1))
+            advanceUntilIdle()
+
+            val gate = CompletableDeferred<Unit>()
+            pendingStore.writeGate = gate
+            viewModel.onIntent(CreateStorylineIntent.SaveDraft)
+            runCurrent()
+            viewModel.onIntent(CreateStorylineIntent.ConfirmLeaveFunnel)
+            runCurrent()
+            viewModel.onIntent(CreateStorylineIntent.LeaveFunnel)
+            viewModel.onIntent(CreateStorylineIntent.ConfirmLeaveFunnel)
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            // 배경 수집은 advanceUntilIdle 이 돌리지 않는다.
+            runCurrent()
+
+            assertEquals(
+                listOf(AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT)),
+                tracked.filterIsInstance<AnalyticsEvent.CreateExitButtonClicked>(),
+            )
+            assertEquals(listOf(CreateStorylineEffect.ExitFunnel), effects)
         }
 
     @Test

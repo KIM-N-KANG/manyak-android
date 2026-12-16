@@ -9,14 +9,17 @@ import app.manyak.my.invite.domain.InviteOnboardingRepository
 import app.manyak.my.invite.domain.InviteRepository
 import app.manyak.my.invite.entity.Invite
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +67,34 @@ class InviteOnboardingViewModelTest {
             assertFalse(vm.uiState.value.isVisible)
         }
 
+    /** 등록 중에는 건너뛰기가 잠겨 있다. 같은 프레임에 들어온 건너뛰기가 등록 뒤에 닫기를 한 번 더 하면 안 된다. */
+    @Test
+    fun `등록 중에 들어온 건너뛰기와 두 번째 등록은 무시한다`() =
+        runTest(dispatcher) {
+            val invite = FakeInviteRepository()
+            val gate = CompletableDeferred<Unit>()
+            invite.redeemGate = gate
+            val onboarding = FakeOnboardingRepository(false)
+            val vm = InviteOnboardingViewModel(invite, onboarding, FakeProfileRepository(), NoOpAnalytics)
+            val effects = mutableListOf<InviteOnboardingEffect>()
+            val collection = launch { vm.uiEffect.collect { effects += it } }
+            advanceUntilIdle()
+            vm.onIntent(InviteOnboardingIntent.CodeChanged("ABC12345"))
+            advanceUntilIdle()
+
+            vm.onIntent(InviteOnboardingIntent.Submit)
+            vm.onIntent(InviteOnboardingIntent.Submit)
+            vm.onIntent(InviteOnboardingIntent.Skip)
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, invite.redeemCount)
+            assertEquals(listOf(InviteOnboardingEffect.Redeemed(closeFailed = true)), effects)
+            assertNull(vm.uiState.value.errorRes)
+            collection.cancel()
+        }
+
     @Test
     fun `건너뛰기 저장 실패는 보상 안내 없이 기록 실패를 알린다`() =
         runTest(dispatcher) {
@@ -101,11 +132,13 @@ private class FakeOnboardingRepository(
 
 private class FakeInviteRepository : InviteRepository {
     var redeemCount = 0
+    var redeemGate: CompletableDeferred<Unit>? = null
 
     override suspend fun getMyInvite(): DomainResult<Invite> = DomainResult.Failure(DomainError.Network)
 
     override suspend fun redeemInviteCode(code: String): DomainResult<Unit> {
         redeemCount++
+        redeemGate?.await()
         return DomainResult.Success(Unit)
     }
 }

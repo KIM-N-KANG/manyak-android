@@ -50,7 +50,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-@Suppress("TooManyFunctions", "LongParameterList")
+/**
+ * 일반 제작과 수정 화면. 임시 저장, 등록, 심사 대기가 같은 폼과 쓰기 순서를 함께 바꾸므로 한 클래스에 둔다.
+ * 나누면 저장과 등록의 순서를 여러 곳이 맞춰야 한다.
+ */
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 @HiltViewModel(assistedFactory = GeneralStoryViewModel.Factory::class)
 class GeneralStoryViewModel
     @AssistedInject
@@ -73,6 +77,7 @@ class GeneralStoryViewModel
         private val draft = (entry as? GeneralEditorEntry.Draft)?.let { GeneralDraftSession(drafts, it.draftId) }
         private var writeJob: Job? = null
         private var saveJob: Job? = null
+        private var saveLockJob: Job? = null
         private var loadJob: Job? = null
         private var acceptedId: String? = null
         private var acceptanceRecorded = true
@@ -321,17 +326,27 @@ class GeneralStoryViewModel
             }
         }
 
-        /** [announceSaved]는 헤더 버튼을 거치지 않은 저장(충돌 뒤 덮어쓰기)의 성공을 직접 알릴 때 쓴다. */
+        /**
+         * [overwriteVersion]이 있으면 충돌 뒤 덮어쓰기다. 헤더 버튼을 거치지 않아 성공을 직접 알리고, 줄 선 저장이 끝난 뒤
+         * 그 버전을 기준으로 보낸다.
+         */
         private fun saveDraft(
             showToast: Boolean,
-            announceSaved: Boolean = false,
+            overwriteVersion: Int? = null,
         ) {
             val draft = draft ?: return
-            val state = uiState.value
-            if (!canSaveGeneralDraft(state, acceptedId) || saveJob?.isActive == true) return
-            val form = state.form
+            val previous = saveJob?.takeIf { it.isActive }
+            // 진행 중과 성공 뒤 잠금은 버튼 연타만 막는다. 백그라운드 전환 저장과 덮어쓰기는 앞 저장이 끝난 뒤 이어 보낸다.
+            if (showToast && overwriteVersion == null && isSaveBusy(previous)) return
             saveJob =
                 writeScope.launch {
+                    previous?.join()
+                    overwriteVersion?.let { draft.version = it }
+                    val state = uiState.value
+                    // 백그라운드 저장은 마지막으로 저장한 내용과 같으면 다시 쓰지 않는다.
+                    if (!canSaveGeneralDraft(state, acceptedId, draft.savedForm.takeUnless { showToast })) return@launch
+                    val form = state.form
+                    saveLockJob?.cancel()
                     updateIfAlive(GeneralEditorEvent.Saving(true))
                     var saved = false
                     try {
@@ -342,7 +357,7 @@ class GeneralStoryViewModel
                         saved = result is StoryDraftSave.Saved
                         // 백그라운드 전환 저장(showToast 가 거짓)은 실패도 알리지 않는다.
                         result.conflictVersion(showToast)?.let { updateIfAlive(GeneralEditorEvent.DraftConflict(it)) }
-                        result.toastMessage(showToast, announceSaved)?.let { message(it) }
+                        result.toastMessage(showToast, announceSaved = overwriteVersion != null)?.let { message(it) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -353,21 +368,23 @@ class GeneralStoryViewModel
                         }
                     }
                     if (saved) {
-                        viewModelScope.launch {
-                            delay(DRAFT_SAVE_LOCK_MS)
-                            updateIfAlive(GeneralEditorEvent.Saving(false))
-                        }
+                        saveLockJob =
+                            viewModelScope.launch {
+                                delay(DRAFT_SAVE_LOCK_MS)
+                                updateIfAlive(GeneralEditorEvent.Saving(false))
+                            }
                     }
                 }
         }
+
+        private fun isSaveBusy(previous: Job?): Boolean = previous != null || uiState.value.saveLocked
 
         /** 덮어쓰기는 충돌 응답의 현재 버전을 기준으로 지금 입력을 다시 보낸다. 남겨두면 서버 내용을 그대로 둔다. */
         private suspend fun resolveDraftConflict(overwrite: Boolean) {
             val version = uiState.value.draftConflictVersion ?: return
             dispatchEvent(GeneralEditorEvent.DraftConflict(null))
             if (!overwrite) return
-            draft?.version = version
-            saveDraft(showToast = true, announceSaved = true)
+            saveDraft(showToast = true, overwriteVersion = version)
         }
 
         private suspend fun submit() {
@@ -698,13 +715,15 @@ class GeneralStoryViewModel
 internal fun GeneralStoryForm.localImages(): List<GeneralStoryImage> =
     (listOfNotNull(cover) + supporting.mapNotNull { it.image }).filter { it.localPath != null }
 
+/** [unchangedFrom]과 같은 폼은 저장할 것이 없다고 본다. */
 internal fun canSaveGeneralDraft(
     state: GeneralEditorState,
     acceptedId: String?,
+    unchangedFrom: GeneralStoryForm? = null,
 ): Boolean {
     if (acceptedId != null || !state.inputsEnabled) return false
-    if (state.saveLocked || state.uploading.isNotEmpty()) return false
-    return state.form.hasInput
+    if (state.uploading.isNotEmpty()) return false
+    return state.form.hasInput && state.form != unchangedFrom
 }
 
 internal fun isUncertainGeneralSubmission(error: DomainError): Boolean =

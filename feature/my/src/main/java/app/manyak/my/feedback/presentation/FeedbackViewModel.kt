@@ -1,12 +1,15 @@
 package app.manyak.my.feedback.presentation
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.viewModelScope
 import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.my.feedback.domain.FeedbackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import app.manyak.my.R as MyR
 
@@ -75,6 +78,8 @@ class FeedbackViewModel
         private val feedbackRepository: FeedbackRepository,
         private val analytics: Analytics,
     ) : MviViewModel<FeedbackIntent, FeedbackUiState, FeedbackEvent, FeedbackEffect>(FeedbackUiState()) {
+        private var submitJob: Job? = null
+
         init {
             analytics.track(AnalyticsEvent.FeedbackViewed)
         }
@@ -112,8 +117,8 @@ class FeedbackViewModel
             }
 
         private suspend fun submit() {
+            if (submitJob?.isActive == true) return
             val state = uiState.value
-            if (state.isSubmitting) return
             val body = state.body.trim()
             val email = state.email.trim()
             val bodyError = MyR.string.feedback_error_empty.takeIf { body.isEmpty() }
@@ -131,18 +136,21 @@ class FeedbackViewModel
             }
             dispatchEvent(FeedbackEvent.SubmitStarted)
             analytics.track(AnalyticsEvent.FeedbackFormSubmitted)
-            when (feedbackRepository.submitFeedback(body = body, email = email)) {
-                is DomainResult.Success -> {
-                    dispatchEvent(FeedbackEvent.SubmitSucceeded)
-                    dispatchEffect(FeedbackEffect.Submitted)
-                }
+            submitJob =
+                viewModelScope.launch {
+                    when (feedbackRepository.submitFeedback(body = body, email = email)) {
+                        is DomainResult.Success -> {
+                            dispatchEvent(FeedbackEvent.SubmitSucceeded)
+                            dispatchEffect(FeedbackEffect.Submitted)
+                        }
 
-                is DomainResult.Failure -> {
-                    // 실패 문구는 토스트가 맡는다. 입력 아래에 남기면 고칠 것이 없는 오류를 붙들게 된다.
-                    dispatchEvent(FeedbackEvent.SubmitFailed)
-                    dispatchEffect(FeedbackEffect.SubmitFailed)
+                        is DomainResult.Failure -> {
+                            // 실패 문구는 토스트가 맡는다. 입력 아래에 남기면 고칠 것이 없는 오류를 붙들게 된다.
+                            dispatchEvent(FeedbackEvent.SubmitFailed)
+                            dispatchEffect(FeedbackEffect.SubmitFailed)
+                        }
+                    }
                 }
-            }
         }
     }
 

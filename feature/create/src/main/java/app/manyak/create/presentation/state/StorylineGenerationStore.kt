@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import javax.inject.Inject
 
@@ -109,9 +110,9 @@ fun StorylineGenerationState.resultOrNull(): StorylineGeneration? =
  * 초안으로 연 세션은 지금처럼 기기 안에 저장한다.
  *
  * 생성 실행·요청 영속·복구 폴링·진행 미러가 한 수명(퍼널)을 공유하는 조정자라 함수 수 상한을
- * 넘는다. 나누면 상태 소유가 흩어져 더 위험하므로 이 클래스만 예외로 둔다.
+ * 넘는다. 나누면 상태 소유가 흩어져 더 위험하므로 이 클래스만 예외로 둔다. 클래스 크기 상한도 같은 이유로 넘는다.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 @ActivityRetainedScoped
 class StorylineGenerationStore
     @Inject
@@ -589,10 +590,12 @@ class StorylineGenerationStore
          *
          * 쓰는 중에 다시 부르면 건너뛰지 않고 앞 저장이 끝난 뒤 이어 보낸다. 서버 저장은 앞 응답의 버전을 다음 기준으로 써야
          * 해서 겹쳐 보내지 않는다. [notify]가 거짓인 백그라운드 저장은 실패와 충돌을 알리지 않는다.
+         * [onSaved]는 실제로 쓰기에 성공했을 때만 부른다. 바뀐 것이 없어 쓰지 않았거나 실패하면 부르지 않는다.
          */
         fun saveDraft(
             notify: Boolean = true,
             announceSaved: Boolean = false,
+            onSaved: () -> Unit = {},
         ) {
             if (!draftSaveEnabled) return
             val previous = draftSaveJob?.takeIf { it.isActive }
@@ -608,7 +611,13 @@ class StorylineGenerationStore
                 funnelScope.launch {
                     previous?.join()
                     if (draftPersisted) return@launch
-                    if (session.onServer) persistToServer(owner, notify, announceSaved) else persistLocal(owner, member)
+                    val saved =
+                        if (session.onServer) {
+                            persistToServer(owner, notify, announceSaved)
+                        } else {
+                            persistLocal(owner, member)
+                        }
+                    if (saved) onSaved()
                 }
         }
 
@@ -620,13 +629,16 @@ class StorylineGenerationStore
         }
 
         /** 충돌 확인의 응답. 저장하기는 서버의 현재 버전을 기준으로 지금 내용을 덮어쓰고, 닫기는 서버 내용을 그대로 둔다. */
-        fun resolveConflict(overwrite: Boolean) {
+        fun resolveConflict(
+            overwrite: Boolean,
+            onSaved: () -> Unit = {},
+        ) {
             val version = conflictVersion ?: return
             conflictVersion = null
             refreshDraftSave()
             if (!overwrite) return
             session.overwrite(version)
-            saveDraft(notify = true, announceSaved = true)
+            saveDraft(notify = true, announceSaved = true, onSaved = onSaved)
         }
 
         /**
@@ -672,6 +684,9 @@ class StorylineGenerationStore
          * 서버에서 계속 돌고 있는 복구 대상이라 유지한다. 스토어는 초기화된다.
          */
         suspend fun leaveFunnel() {
+            // 진행 중인 임시 저장은 끝날 때까지 기다린다. 쓰기를 끊으면 무엇이 남았는지 알 수 없다. 응답이 멈춘 네트워크에서
+            // 화면이 굳지 않도록 기다림에는 상한을 둔다.
+            withTimeoutOrNull(LEAVE_DRAFT_SAVE_WAIT_MILLIS) { draftSaveJob?.join() }
             leftFunnel = true
             // 생성 직후 곧바로 닫아도 복구 requestId 가 디스크에 남도록 요청 단계를 한 번 더 확정한다.
             val generatingCommand =
@@ -724,8 +739,8 @@ class StorylineGenerationStore
             owner: String?,
             notify: Boolean,
             announceSaved: Boolean,
-        ) {
-            val record = currentRecord() ?: return
+        ): Boolean {
+            val record = currentRecord() ?: return false
             val recordProgress = progress
             saveLockJob?.cancel()
             refreshDraftSave(DraftSaveStatus.SAVING)
@@ -740,12 +755,13 @@ class StorylineGenerationStore
                 refreshDraftSave(DraftSaveStatus.SAVED)
                 scheduleSaveLockRelease()
                 if (announceSaved) messages.trySend(DraftSaveMessage.SAVED)
-                return
+                return true
             }
             draftPersisted = false
             if (notify && result is StoryDraftSave.Conflict) conflictVersion = result.version
             refreshDraftSave(DraftSaveStatus.IDLE)
             if (notify) result?.failureMessage()?.let(messages::trySend)
+            return false
         }
 
         /** 진행 레코드에 [member]의 초안으로 쓴다. 기기 안 세션의 저장과 두 세션의 생성 결과 보관이 쓴다. */
@@ -897,3 +913,5 @@ private fun PendingStoryCreation?.isInFlight(): Boolean = this is PendingStoryCr
 private const val HTTP_CONFLICT = 409
 
 private const val REGENERATE_COOLDOWN_MILLIS = 500L
+
+private const val LEAVE_DRAFT_SAVE_WAIT_MILLIS = 5_000L

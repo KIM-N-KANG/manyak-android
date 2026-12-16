@@ -4,9 +4,11 @@ import app.manyak.analytics.domain.NoOpAnalytics
 import app.manyak.auth.domain.SessionRepository
 import app.manyak.auth.entity.SessionState
 import app.manyak.auth.entity.SignInOutcome
+import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.entity.auth.AuthProvider
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -41,16 +43,42 @@ class LoginViewModelTest {
             testScheduler.runCurrent()
             assertEquals(1, session.calls)
         }
+
+    @Test
+    fun `로그인 버튼을 같은 프레임에 두 번 눌러도 첫 시도가 실패한 뒤 제공자 창을 다시 열지 않는다`() =
+        runTest(dispatcher) {
+            val session = LoginSession(SessionState.SignedOut(null))
+            val gate = CompletableDeferred<Unit>()
+            session.gate = gate
+            session.result = DomainResult.Failure(DomainError.ProviderCancelled)
+            val viewModel = LoginViewModel(session, NoOpAnalytics)
+            testScheduler.runCurrent()
+
+            viewModel.onIntent(LoginIntent.SignIn(AuthProvider.KAKAO))
+            viewModel.onIntent(LoginIntent.SignIn(AuthProvider.KAKAO))
+            testScheduler.runCurrent()
+            gate.complete(Unit)
+            testScheduler.runCurrent()
+
+            assertEquals(1, session.calls)
+        }
 }
 
-private class LoginSession : SessionRepository {
-    override val sessionState = MutableStateFlow<SessionState>(SessionState.Member)
+private class LoginSession(
+    initial: SessionState = SessionState.Member,
+) : SessionRepository {
+    override val sessionState = MutableStateFlow(initial)
     override val signInInProgress = MutableStateFlow<AuthProvider?>(null)
     var calls = 0
 
+    /** 주면 제공자 창이 닫힐 때까지를 흉내 내 이 값을 기다린다. */
+    var gate: CompletableDeferred<Unit>? = null
+    var result: DomainResult<SignInOutcome> = DomainResult.Success(SignInOutcome.Completed(false))
+
     override suspend fun signIn(provider: AuthProvider): DomainResult<SignInOutcome> {
         calls++
-        return DomainResult.Success(SignInOutcome.Completed(false))
+        gate?.await()
+        return result
     }
 
     override suspend fun signOut() = Unit
