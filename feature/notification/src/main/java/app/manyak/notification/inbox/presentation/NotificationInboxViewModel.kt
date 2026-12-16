@@ -34,6 +34,9 @@ class NotificationInboxViewModel
         private val pageJobs = mutableMapOf<NotificationCategory, Job>()
         private val readingIds = mutableSetOf<String>()
         private var readAllJob: Job? = null
+
+        // 모두 읽음이 낙관적으로 바꾸기 전 상태. 요청 중에 누른 카드가 원래 안 읽음이었는지 여기서 본다.
+        private var beforeReadAll: NotificationInboxUiState? = null
         private var selected = NotificationCategory.NEWS
 
         init {
@@ -90,7 +93,8 @@ class NotificationInboxViewModel
 
         private suspend fun open(item: InboxNotification) {
             val current =
-                uiState.value.pages[item.category]
+                (beforeReadAll ?: uiState.value)
+                    .pages[item.category]
                     ?.items
                     ?.find { it.id == item.id } ?: item
             if (!current.isRead && readingIds.add(item.id)) markRead(item)
@@ -128,6 +132,7 @@ class NotificationInboxViewModel
                 viewModelScope.launch {
                     requests.withLock {
                         val snapshot = uiState.value
+                        beforeReadAll = snapshot
                         dispatchEvent(NotificationInboxEvent.ReadingAll)
                         when (repository.readAll()) {
                             is DomainResult.Success -> dispatchEvent(NotificationInboxEvent.ReadAllFinished())
@@ -137,6 +142,7 @@ class NotificationInboxViewModel
                             }
                         }
                         refreshCount()
+                        beforeReadAll = null
                     }
                 }
         }

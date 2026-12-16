@@ -242,6 +242,34 @@ class NotificationInboxViewModelTest {
             assertTrue(effects.contains(NotificationInboxEffect.ReadAllFailed))
         }
 
+    @Test fun `모두 읽음 중에 누른 안 읽은 카드는 모두 읽음이 실패해도 읽음 요청을 보낸다`() =
+        runTest {
+            val repo = FakeInboxRepository()
+            val vm = viewModel(repo)
+            val effects = mutableListOf<NotificationInboxEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiEffect.collect { effects += it } }
+            advanceUntilIdle()
+            vm.onIntent(NotificationInboxIntent.Select(NotificationCategory.ACTIVITY))
+            advanceUntilIdle()
+            vm.onIntent(NotificationInboxIntent.Open(vm.item(NotificationCategory.NEWS)))
+            advanceUntilIdle()
+            assertEquals(1, repo.readCount)
+            repo.allGate = CompletableDeferred()
+            vm.onIntent(NotificationInboxIntent.ReadAll)
+            runCurrent()
+            effects.clear()
+            vm.onIntent(NotificationInboxIntent.Open(vm.item(NotificationCategory.NEWS)))
+            vm.onIntent(NotificationInboxIntent.Open(vm.item(NotificationCategory.ACTIVITY)))
+            runCurrent()
+            assertEquals(2, repo.readCount)
+            assertEquals(2, effects.count { it is NotificationInboxEffect.Navigate })
+            repo.allGate!!.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(vm.item(NotificationCategory.NEWS).isRead)
+            assertTrue(vm.item(NotificationCategory.ACTIVITY).isRead)
+            assertEquals(2, repo.readCount)
+        }
+
     @Test fun `이전 탭의 늦은 응답이 선택한 탭을 바꾸지 않는다`() =
         runTest {
             val repo = FakeInboxRepository()
@@ -272,6 +300,12 @@ class NotificationInboxViewModelTest {
         repo: FakeInboxRepository,
         gate: SessionGate = SessionGate(),
     ) = NotificationInboxViewModel(repo, gate)
+
+    private fun NotificationInboxViewModel.item(category: NotificationCategory) =
+        uiState.value.pages
+            .getValue(category)
+            .items
+            .single()
 }
 
 private class FakeInboxRepository : NotificationInboxRepository {
