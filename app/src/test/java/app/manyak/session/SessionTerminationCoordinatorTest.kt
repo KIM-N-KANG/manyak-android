@@ -293,6 +293,7 @@ internal class SessionFixture(
 
     init {
         scope.launch { deviceIdStore.replaceWith(DEVICE_ID_BEFORE) }
+        scope.runCurrent()
         stateHolder.publishMember()
     }
 

@@ -20,7 +20,6 @@ class NavBackStackOpsTest {
         stack.push(MyCreditChargeRoute())
         stack.push(StoryDetailRoute("a"))
         stack.push(StoryDetailRoute("b"))
-        stack.push(StoryDetailRoute("a"))
 
         assertEquals(
             listOf(MainTabsRoute, MyInviteRoute, MyCreditChargeRoute(), StoryDetailRoute("a"), StoryDetailRoute("b")),

@@ -21,7 +21,7 @@ import app.manyak.report.presentation.StoryReportChange
 import app.manyak.report.presentation.StoryReportUiState
 import app.manyak.report.presentation.reduceReport
 
-/** 화면이 그리는 턴 하나 — 사용자 입력과 AI 출력의 짝. */
+/** 화면이 그리는 턴 하나. 사용자 입력과 AI 출력의 짝이다. */
 data class ChatRoomTurn(
     val id: Long,
     val userInput: String,
@@ -35,7 +35,7 @@ data class ChatRoomTurn(
 /**
  * 진행 중인 턴. 확정되면 확정 턴 목록과 **한 번에** 교체된다.
  *
- * [realtimeImage] 는 **전송 시점의 스냅샷**이다 — 응답을 받는 중에 설정을 바꿔도 이미 보낸 요청은
+ * [realtimeImage] 는 **전송 시점의 스냅샷**이다. 응답을 받는 중에 설정을 바꿔도 이미 보낸 요청은
  * 그대로라, 진행 블록의 표현도 요청과 같은 값을 따라야 한다.
  */
 data class StreamingTurn(
@@ -109,7 +109,7 @@ data class ChatRoomUiState(
     val isForking: Boolean = false,
     /** 삭제 요청 중. 확인 다이얼로그의 버튼을 잠근다. */
     val isDeleting: Boolean = false,
-    /** 이 방이 참조하는 스토리. 신고·새 채팅의 대상이라 조회 전에는 진입점을 두지 않는다. 삭제된 스토리는 빈 문자열이다. */
+    /** 이 방이 참조하는 스토리. 신고와 새 채팅의 대상이라 조회 전에는 진입점을 두지 않는다. 삭제된 스토리는 빈 문자열이다. */
     val storyId: String? = null,
     val report: StoryReportUiState = StoryReportUiState(),
     /** 채팅 메뉴의 내 이프 카드에 보이는 잔액. 프로필을 아직 읽지 못했으면 null 이다. */
@@ -149,7 +149,7 @@ data class ChatRoomUiState(
     val isLocked: Boolean
         get() = isStreaming || isForking
 
-    /** 참조 스토리가 남아 있어야 신고·새 채팅을 둘 수 있다. */
+    /** 참조 스토리가 남아 있어야 신고와 새 채팅을 둘 수 있다. */
     val hasStory: Boolean
         get() = !storyId.isNullOrBlank() && storyTitle.isNotBlank()
 
@@ -291,7 +291,7 @@ sealed interface ChatRoomIntent {
     /** 마지막 스텝에서 완료를 눌렀다. 보일 스텝이 하나도 없던 경우도 여기로 닫는다. */
     data object TourCompleted : ChatRoomIntent
 
-    /** 건너뛰기·뒤로가기로 [index] 자리에서 투어를 닫았다. */
+    /** 건너뛰기나 뒤로가기로 [index] 자리에서 투어를 닫았다. */
     data class TourSkipped(
         val index: Int,
     ) : ChatRoomIntent
@@ -403,7 +403,7 @@ sealed interface ChatRoomEvent {
         val imageUrl: String,
     ) : ChatRoomEvent
 
-    /** 확정 턴 목록과 진행 블록을 한 사건으로 바꾼다 — 두 사건으로 나누면 한 프레임 동안 화면이 수축한다. */
+    /** 확정 턴 목록과 진행 블록을 한 사건으로 바꾼다. 두 사건으로 나누면 한 프레임 동안 화면이 수축한다. */
     data class TurnConfirmed(
         val turns: List<ChatRoomTurn>,
     ) : ChatRoomEvent
