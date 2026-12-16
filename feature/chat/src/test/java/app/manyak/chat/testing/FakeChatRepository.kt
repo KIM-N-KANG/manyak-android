@@ -96,6 +96,9 @@ internal class FakeChatRepository : ChatRepository {
 
     private var lastChatDetail: ChatDetail? = null
 
+    /** 조회가 응답 전에 멈춰 있어야 하는 테스트가 채운다. 결과는 풀린 뒤에 큐에서 꺼낸다. */
+    var chatDetailGate: CompletableDeferred<Unit>? = null
+
     /**
      * 큐가 비면 **마지막으로 돌려준 값**을 다시 준다. 실제 서버처럼 조회를 거듭해도 같은 값이 나와야
      * 한 번의 진행에 여러 번 조회하는 경로(확정 → 선택지 생성 → 재조회)를 테스트가 그대로 볼 수 있다.
@@ -104,6 +107,7 @@ internal class FakeChatRepository : ChatRepository {
         // 실제 네트워크 호출처럼 반드시 한 번 양보한다.
         yield()
         chatDetailIds += chatId
+        chatDetailGate?.await()
         val result =
             queuedChatDetailResults.removeFirstOrNull()
                 ?: lastChatDetail?.let { detail -> DomainResult.Success(detail) }
@@ -250,9 +254,13 @@ internal class FakeChatRepository : ChatRepository {
     val deletedChatIds = mutableListOf<String>()
     val queuedDeleteResults = ArrayDeque<DomainResult<Unit>>()
 
+    /** 삭제가 응답 전에 멈춰 있어야 하는 테스트가 채운다. */
+    var deleteGate: CompletableDeferred<Unit>? = null
+
     override suspend fun deleteChat(chatId: String): DomainResult<Unit> {
         yield()
         deletedChatIds += chatId
+        deleteGate?.await()
         return queuedDeleteResults.removeFirstOrNull() ?: DomainResult.Success(Unit)
     }
 }

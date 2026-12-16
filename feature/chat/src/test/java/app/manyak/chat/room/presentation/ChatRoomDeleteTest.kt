@@ -1,19 +1,25 @@
 package app.manyak.chat.room.presentation
 
 import app.manyak.analytics.domain.NoOpAnalytics
+import app.manyak.chat.entity.ChatInputMode
 import app.manyak.chat.entity.ChatStreamEvent
+import app.manyak.chat.entity.ChatTurn
+import app.manyak.chat.entity.GeneratingTurn
 import app.manyak.chat.room.presentation.composer.InputBlockType
+import app.manyak.chat.room.presentation.suggestion.ChoicesProgress
 import app.manyak.chat.testing.FakeChatPreferencesRepository
 import app.manyak.chat.testing.FakeChatRepository
 import app.manyak.chat.testing.FakeCreditTransactionReader
 import app.manyak.chat.testing.FakeReportRepository
 import app.manyak.chat.testing.FakeUserProfileRepository
+import app.manyak.chat.testing.sampleChatDetail
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.testing.FakeAttendanceClaimer
 import app.manyak.testing.FakeCreditPolicyRepository
 import app.manyak.testing.FakeTrialsRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -108,6 +114,124 @@ class ChatRoomDeleteTest {
             assertFalse(viewModel.uiState.value.isStreaming)
             assertNotNull(viewModel.uiState.value.creditShortage)
         }
+
+    @Test
+    fun `응답을 받는 중 삭제에 실패하면 상세로 다시 맞춰 잠금을 풀고 다른 실패 안내는 띄우지 않는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+            // 삭제를 기다리는 사이 서버가 생성을 끝내 저장했다.
+            repository.queuedChatDetailResults += DomainResult.Success(sampleChatDetail(turns = twoTurns()))
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isLocked)
+            assertNull(state.streaming)
+            assertEquals(2, state.turns.size)
+            assertEquals(listOf<ChatRoomEffect>(ChatRoomEffect.ShowDeleteFailed), viewModel.effects())
+        }
+
+    @Test
+    fun `삭제에 실패했을 때 아직 생성 중이면 그 생성을 이어받는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            advanceUntilIdle()
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+            repository.queuedChatDetailResults +=
+                DomainResult.Success(
+                    sampleChatDetail().copy(
+                        generatingTurn = GeneratingTurn("gen-1", userInput = "문을 연다", targetTurnId = null),
+                    ),
+                )
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+
+            assertEquals(listOf("gen-1"), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+        }
+
+    @Test
+    fun `삭제 실패 뒤 상세도 읽지 못하면 진행 블록을 걷고 잠금을 푼다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+            repository.queuedChatDetailResults += DomainResult.Failure(DomainError.Network)
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isLocked)
+            assertNull(viewModel.uiState.value.streaming)
+        }
+
+    @Test
+    fun `선택지를 만드는 중 삭제에 실패하면 선택지를 다시 만든다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val gate = CompletableDeferred<Unit>()
+            repository.choicesGate = gate
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+            val viewModel = loaded(repository)
+            assertEquals(ChoicesProgress(turnId = 1), viewModel.uiState.value.choicesProgress)
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(1L, 1L), repository.generatedChoiceTurnIds)
+            assertNull(viewModel.uiState.value.choicesProgress)
+        }
+
+    @Test
+    fun `삭제를 기다리는 동안 보내도 새 턴을 열지 않는다`() =
+        runTest(dispatcher) {
+            // 끊은 생성이 서버에서는 이어지고 있을 수 있어 새 턴은 과금되는 중복 요청이다.
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.deleteGate = CompletableDeferred()
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.InputModeChanged(ChatInputMode.PLAIN))
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("한 번 더"))
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertEquals(listOf("문을 연다"), repository.streamedInputs)
+        }
+
+    @Test
+    fun `결과를 확정하는 중에 삭제를 확정해도 실패 안내가 겹치지 않는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            // 서버가 생성을 실패로 끝낸 뒤 확정 상태를 다시 읽는 중이다.
+            repository.chatDetailGate = CompletableDeferred()
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            repository.streamEvents.send(ChatStreamEvent.Failed(DomainError.Unknown, "생성에 실패했어요"))
+            advanceUntilIdle()
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+
+            assertEquals(listOf<ChatRoomEffect>(ChatRoomEffect.ChatDeleted), viewModel.effects())
+        }
+
+    private suspend fun ChatRoomViewModel.effects(): List<ChatRoomEffect> =
+        buildList {
+            while (true) add(withTimeoutOrNull(100) { uiEffect.first() } ?: break)
+        }
+
+    private fun twoTurns(): List<ChatTurn> =
+        sampleChatDetail().turns + ChatTurn(id = 2, userInput = "문을 연다", aiOutput = "문이 열린다")
 
     private fun viewModel(repository: FakeChatRepository) =
         ChatRoomViewModel(

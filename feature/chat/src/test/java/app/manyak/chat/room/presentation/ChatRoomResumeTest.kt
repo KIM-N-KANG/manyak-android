@@ -2,6 +2,7 @@ package app.manyak.chat.room.presentation
 
 import app.manyak.analytics.domain.NoOpAnalytics
 import app.manyak.chat.entity.ChatDetail
+import app.manyak.chat.entity.ChatInputMode
 import app.manyak.chat.entity.ChatStreamEvent
 import app.manyak.chat.entity.ChatTurn
 import app.manyak.chat.entity.GeneratingTurn
@@ -19,6 +20,7 @@ import app.manyak.testing.FakeAttendanceClaimer
 import app.manyak.testing.FakeCreditPolicyRepository
 import app.manyak.testing.FakeTrialsRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -191,6 +193,44 @@ class ChatRoomResumeTest {
             assertEquals("문을 민다", state.streaming?.userInput)
             assertTrue(state.isStreaming)
             assertNoEffect(viewModel)
+        }
+
+    @Test
+    fun `다른 곳의 생성을 이어받을 때 잠금이 풀렸다 다시 잠기지 않는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = sending(repository)
+            val gate = CompletableDeferred<Unit>()
+            repository.chatDetailGate = gate
+            repository.queuedChatDetailResults += DomainResult.Success(detail(generating = continuing("gen-3")))
+            repository.streamEvents.send(ChatStreamEvent.Failed(DomainError.Server(409, null, null)))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isLocked)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isLocked)
+            assertEquals(listOf("gen-3"), repository.resumedGenerationIds)
+        }
+
+    @Test
+    fun `백그라운드로 수신을 멈춘 동안 보내도 새 턴을 열지 않는다`() =
+        runTest(dispatcher) {
+            // 서버는 생성을 이어 가므로 새 턴은 과금되는 중복 요청이다.
+            val repository = FakeChatRepository()
+            val viewModel = sending(repository)
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            advanceUntilIdle()
+
+            viewModel.onIntent(ChatRoomIntent.Backgrounded)
+            viewModel.onIntent(ChatRoomIntent.InputModeChanged(ChatInputMode.PLAIN))
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("한 번 더"))
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertEquals(listOf("문을 연다"), repository.streamedInputs)
+            assertTrue(viewModel.uiState.value.isLocked)
         }
 
     @Test

@@ -144,14 +144,10 @@ data class ChatRoomUiState(
     val choicesProgress: ChoicesProgress? = null,
     /** 추천 입력 사용법 힌트를 아직 보지 않았는지. 이 방에 머무는 동안 값이 바뀌지 않는다. */
     val choicesHintUnseen: Boolean = false,
-    /** 화면에 그릴 진행 블록. 응답을 다 받았는데 목록을 못 읽은 경우에도 남는다. */
+    /** 화면에 그릴 진행 블록. 응답을 다 받았는데 목록을 못 읽은 경우에는 생성이 끝난 뒤에도 남는다. */
     val streaming: StreamingTurn? = null,
-    /** 전송 잠금. [streaming] 과 따로 두는 이유는 둘의 수명이 갈리는 경우가 있기 때문이다. */
-    val isStreaming: Boolean = false,
-    /** 재생성이나 입력 수정이 대신하는 턴. 그 턴은 목록에서 자리를 지킨 채 [streaming] 으로 바뀐다. */
-    val replacingTurnId: Long? = null,
-    /** 입력 수정 중. 끝나면 [replacingTurnId] 부터 새 턴 하나로 바뀌므로 그 뒤의 턴을 그리지 않는다. */
-    val hidesLaterTurns: Boolean = false,
+    /** 진행 중인 생성. 있는 동안 전송을 잠근다. */
+    val generation: GenerationKind? = null,
     /** 입력을 고치는 중인 턴. 그 턴이 목록에 없으면 편집기를 그리지 않는다. */
     val editing: TurnEditing? = null,
     val turnConfirm: TurnConfirm? = null,
@@ -179,6 +175,18 @@ data class ChatRoomUiState(
 ) {
     val selectedModel: ChatModel?
         get() = models.firstOrNull { candidate -> candidate.code == model }
+
+    /** 전송 잠금. */
+    val isStreaming: Boolean
+        get() = generation != null
+
+    /** 재생성이나 입력 수정이 대신하는 턴. 그 턴은 목록에서 자리를 지킨 채 [streaming] 으로 바뀐다. */
+    val replacingTurnId: Long?
+        get() = generation?.replacingTurnId
+
+    /** 입력 수정 중. 끝나면 [replacingTurnId] 부터 새 턴 하나로 바뀌므로 그 뒤의 턴을 그리지 않는다. */
+    val hidesLaterTurns: Boolean
+        get() = generation is GenerationKind.Edit
 
     /**
      * 입력과 전송, 턴 버튼의 잠금. 포크 중에 턴을 시작하면 방이 바뀌며 받던 응답과 쓰던 입력이 사라지므로 생성 중처럼
@@ -419,15 +427,14 @@ sealed interface ChatRoomEvent {
 
     /**
      * 컴포저를 거치지 않는 생성의 진행 블록을 연다. 재생성, 입력 수정과 다른 곳에서 시작한 생성의 이어받기다.
-     * [replacingTurnId] 가 있으면 그 턴을 진행 블록으로 **대체하고**, [hidesLaterTurns] 면 그 뒤의 턴을 숨긴다.
+     * [kind] 가 대신하는 턴이 있으면 그 턴을 진행 블록으로 **대체하고**, 입력 수정이면 그 뒤의 턴을 숨긴다.
      * 이어받는 생성은 서버 확정 목록과 함께 오므로 [turns] 도 같은 사건으로 바꾼다.
      */
     data class GenerationStarted(
         val turns: List<ChatRoomTurn>,
         val userInput: String,
         val realtimeImage: Boolean,
-        val replacingTurnId: Long?,
-        val hidesLaterTurns: Boolean = false,
+        val kind: GenerationKind,
     ) : ChatRoomEvent
 
     /** 다시 붙은 연결이 사건을 처음부터 다시 보낸다. 쌓아 둔 본문을 비운다. */
@@ -659,22 +666,16 @@ class ChatRoomViewModel
         private var tourOpen = false
 
         /**
-         * 응답을 받는 중인지. [streamJob] 은 확정 조회가 끝날 때까지 살아 있어 선택지 생성 조건과
-         * 수명이 다르다.
+         * 따라가는 생성의 수명. 화면 잠금은 이 값이 열리고 끝나는 순간 같은 사건으로 바뀐다. [streamJob] 은 수신을
+         * 끊어도 서버에서 생성이 이어지고 생성이 끝난 뒤에도 잠깐 살아 있어 가드로 쓰지 않는다.
          */
-        private var isStreaming = false
+        private var generation: Generation = Generation.Idle
+
+        private val isGenerating: Boolean
+            get() = generation is Generation.Active
 
         /** 채우기로 입력창에 넣어 둔 추천 원문. 전송에 성공하면 비운다. */
         private var filled: FilledSuggestion? = null
-
-        /** 전송하며 비운 입력. 턴이 열리지 못하면 그대로 되돌린다. */
-        private var sent: SentInput? = null
-
-        /** 재생성이나 입력 수정이 대신하는 턴. 실패 복구가 이어쓰기와 갈리는 지점을 이 값이 가른다. */
-        private var replacingTurnId: Long? = null
-
-        /** 진행 중인 생성이 입력 수정인지. 끝내 받지 못했을 때 저장 여부를 대상 턴이 사라졌는지로 가린다. */
-        private var isEditGeneration = false
 
         /** 입력을 고치는 중인 턴. 수정이 완료돼야 비우고 실패와 거절에는 남겨 다시 보낼 수 있게 한다. */
         private var editing: TurnEditing? = null
@@ -683,12 +684,6 @@ class ChatRoomViewModel
 
         /** 포크 요청 중인지. 성공한 뒤에는 방이 바뀔 때까지 켜 둔다. */
         private var isForking = false
-
-        /** 생성의 사건을 받는 중인지. 결과를 확정하는 동안은 끊지 않으려고 [isStreaming] 과 따로 둔다. */
-        private var receiving = false
-
-        /** 백그라운드로 가며 수신을 멈췄는지. 돌아오면 상세로 다시 맞춘다. */
-        private var receivingPaused = false
 
         private val random = Random.Default
 
@@ -903,14 +898,14 @@ class ChatRoomViewModel
 
         private suspend fun regenerate(turnId: Long) {
             val turn = turns.lastOrNull()?.takeIf { last -> last.id == turnId } ?: return
-            startTurn(userInput = turn.userInput, replacedTurnId = turn.id) { realtimeImage ->
+            startTurn(userInput = turn.userInput, kind = GenerationKind.Regenerate(turn.id)) { realtimeImage ->
                 chatRepository.regenerateTurn(chatId, turn.id, realtimeImage)
             }
         }
 
         private suspend fun openEditor(turnId: Long) {
             // 생성 중에는 버튼이 잠겨 있다. 접근성 서비스의 반복 클릭도 같이 버린다.
-            if (isStreaming) return
+            if (isGenerating) return
             val index = turns.indexOfFirst { turn -> turn.id == turnId }
             if (index == -1) return
             analytics.track(AnalyticsEvent.ChatEditButtonClicked(chatId, turnNumber = index + 1))
@@ -933,13 +928,13 @@ class ChatRoomViewModel
         }
 
         private suspend fun edit(confirm: TurnConfirm.Edit) {
-            startTurn(userInput = confirm.userInput, replacedTurnId = confirm.turnId, isEdit = true) { realtimeImage ->
+            startTurn(userInput = confirm.userInput, kind = GenerationKind.Edit(confirm.turnId)) { realtimeImage ->
                 chatRepository.editTurn(chatId, confirm.turnId, confirm.userInput, realtimeImage)
             }
         }
 
         private suspend fun requestFork(turnId: Long) {
-            if (isStreaming) return
+            if (isGenerating) return
             val index = turns.indexOfFirst { turn -> turn.id == turnId }
             if (index == -1) return
             analytics.track(AnalyticsEvent.ChatForkButtonClicked(chatId, turnNumber = index + 1))
@@ -949,7 +944,7 @@ class ChatRoomViewModel
         /** 성공하면 화면이 지금 방을 새 방으로 바꿔 열므로 새 채팅처럼 잠금을 풀지 않는다. */
         private suspend fun fork(turnId: Long) {
             // 확인 창이 그려지기 전에 전송이 끼어들 수 있다. 그 응답은 방이 바뀌며 사라진다.
-            if (isStreaming) return
+            if (isGenerating) return
             isForking = true
             dispatchEvent(ChatRoomEvent.ForkChanged(inProgress = true))
             viewModelScope.launch {
@@ -970,7 +965,7 @@ class ChatRoomViewModel
          * 시트를 연다. 확인한 뒤에 모자란다고 알리면 조작 하나를 헛되이 시킨다.
          */
         private suspend fun canConfirmGeneration(): Boolean {
-            if (streamJob?.isActive == true) return false
+            if (isGenerating) return false
             if (isCreditShort()) {
                 showCreditShortage()
                 return false
@@ -1031,6 +1026,9 @@ class ChatRoomViewModel
                                     longResponse = longResponse,
                                 ),
                             )
+                            // 화면을 떠나도 서버는 생성을 마치고 체험을 쓰는데, 떠난 화면은 그 완료를 보지 못한다.
+                            // 비용 배지와 잔액 선검사가 낡은 체험 잔여를 보지 않게 들어올 때 다시 읽는다.
+                            viewModelScope.launch { trialsRepository.refresh() }
                             // 보이는 순간 열람으로 기록한다. 상태는 그대로 둬 이 방에서는 계속 보인다.
                             if (hintUnseen && turns.isEmpty()) preferences.markChoicesHintSeen()
                             val generating = result.value.generatingTurn
@@ -1055,29 +1053,58 @@ class ChatRoomViewModel
         /**
          * 채팅을 지운다.
          *
-         * **확정하기 전에 진행 중인 스트림을 끊는다** — 지운 채팅에 턴을 계속 붙이면 서버가 거절하고,
-         * 그 실패 안내가 삭제 안내와 겹쳐 뜬다.
+         * **확정하기 전에 진행 중인 생성과 선택지 생성을 끊는다.** 결과를 확정하는 중이어도 끊는다. 지운 채팅에
+         * 턴을 계속 붙이면 서버가 거절하고, 그 실패 안내가 삭제 안내와 겹쳐 뜬다. 삭제에 실패하면 끊은 작업을 서버
+         * 상태에 다시 맞춘다.
          *
          * 없는 채팅(404)은 데이터 계층이 이미 성공으로 접어 준다.
          */
         private fun delete() {
             if (deleteJob?.isActive == true) return
+            val interrupted = generation as? Generation.Active
+            // 끊긴 생성은 잠근 채 확정 단계로 둔다. 백그라운드 복귀가 되살리지 않고 삭제 결과가 다음을 정한다.
+            interrupted?.let { active -> generation = active.copy(phase = Generation.Phase.SETTLING) }
+            val choicesInterrupted = choicesJob?.isActive == true
+            streamJob?.cancel()
+            choicesJob?.cancel()
+            realtimeImageNudgeJob?.cancel()
+            realtimeImageNudgePending = false
             deleteJob =
                 viewModelScope.launch {
                     dispatchEvent(ChatRoomEvent.DeleteStarted)
-                    streamJob?.cancel()
-                    choicesJob?.cancel()
-                    realtimeImageNudgeJob?.cancel()
-                    realtimeImageNudgePending = false
                     when (chatRepository.deleteChat(chatId)) {
                         is DomainResult.Success -> dispatchEffect(ChatRoomEffect.ChatDeleted)
 
                         is DomainResult.Failure -> {
                             dispatchEvent(ChatRoomEvent.DeleteFailed)
                             dispatchEffect(ChatRoomEffect.ShowDeleteFailed)
+                            if (interrupted != null) {
+                                streamJob = viewModelScope.launch { resyncGeneration(interrupted.kind) }
+                            } else if (choicesInterrupted) {
+                                generateChoices()
+                            }
                         }
                     }
                 }
+        }
+
+        /**
+         * 삭제가 끊은 생성을 상세로 다시 맞춘다. 생성 중이면 이어받고, 끝났으면 진행 블록을 걷고 확정 목록을 보인다.
+         * 상세를 읽지 못해도 잠금은 푼다. 결과를 모르는 채 끊겼고 삭제 실패를 이미 알렸으므로 실패 안내는 띄우지 않는다.
+         */
+        private suspend fun resyncGeneration(kind: GenerationKind) {
+            val detail = reloadTurns()
+            val generating = detail?.generatingTurn
+            if (generating != null) {
+                follow(first = null, generating = generating)
+                return
+            }
+            // 끊긴 동안 끝난 생성이 체험과 이프를 썼을 수 있다.
+            refreshCredits()
+            endWithTurns(detail)
+            // 고친 턴이 새 턴으로 바뀌었으면 편집기가 붙을 자리가 없다.
+            val replaced = turns.none { turn -> turn.id == kind.replacingTurnId }
+            if (kind is GenerationKind.Edit && editing?.turnId == kind.turnId && replaced) updateEditing(null)
         }
 
         /**
@@ -1199,7 +1226,7 @@ class ChatRoomViewModel
                 }
 
                 ChatRoomIntent.LockedComposerTapped ->
-                    if (uiState.value.isStreaming) dispatchEffect(ChatRoomEffect.ShowComposerLocked)
+                    if (isGenerating) dispatchEffect(ChatRoomEffect.ShowComposerLocked)
 
                 ChatRoomIntent.RandomSuggestionSent ->
                     randomSuggestionPosition(suggestions.items, random)?.let { position ->
@@ -1227,7 +1254,7 @@ class ChatRoomViewModel
             tourJob =
                 viewModelScope.launch {
                     delay(TOUR_OPEN_DELAY_MILLIS)
-                    if (!tourUnseen || isStreaming || turns.isNotEmpty()) return@launch
+                    if (!tourUnseen || isGenerating || turns.isNotEmpty()) return@launch
                     tourUnseen = false
                     tourOpen = true
                     analytics.track(AnalyticsEvent.ChatTourShown(chatId))
@@ -1268,7 +1295,7 @@ class ChatRoomViewModel
         /**
          * 턴 하나를 연다.
          *
-         * **진행 중인 작업을 직접 확인해 두 번째 요청을 버린다** — 버튼을 잠그는 것만으로는 연타와
+         * **진행 중인 생성을 직접 확인해 두 번째 요청을 버린다.** 버튼을 잠그는 것만으로는 연타와
          * 접근성 서비스의 반복 클릭을 막지 못하고, 턴은 되돌릴 수 없는 쓰기다.
          *
          * [stream] 은 지금 설정의 실시간 이미지 값을 받는다. 요청과 진행 블록이 같은 스냅샷을 쓰게 하려고
@@ -1276,15 +1303,14 @@ class ChatRoomViewModel
          */
         private suspend fun startTurn(
             userInput: String,
-            replacedTurnId: Long? = null,
-            isEdit: Boolean = false,
+            kind: GenerationKind = GenerationKind.Continue,
             inputMode: MessageInputMode? = null,
             stream: (realtimeImage: Boolean) -> Flow<ChatStreamEvent>,
         ) {
-            // 스트림을 만들기 전에 막는다 — 진행 중에 또 만들면 버린 요청이 서버 기록에 남는다.
-            if (streamJob?.isActive == true) return
+            // 스트림을 만들기 전에 막는다. 진행 중에 또 만들면 버린 요청이 서버 기록에 남는다.
+            if (isGenerating) return
             // 스트림이 끝난 직후의 재생성 연타는 곧바로 또 보낸다. 이어쓰기는 새 입력이라 막지 않는다.
-            if (replacedTurnId != null && regenerateCooldownJob?.isActive == true) return
+            if (kind != GenerationKind.Continue && regenerateCooldownJob?.isActive == true) return
             if (userInput.isBlank()) return
             if (isCreditShort()) {
                 // 서버도 402 로 막지만, 그 뒤에 되돌리면 보낸 모습이 잠깐 보였다 사라진다. 아는 잔액으로
@@ -1300,24 +1326,20 @@ class ChatRoomViewModel
             // 상태를 바꾸기 전에 만든다 — 출처 판정이 아직 비우지 않은 채우기 기억을 봐야 한다.
             val realtimeImage = realtimeImageEnabled
             val events = stream(realtimeImage)
-            if (replacedTurnId == null) {
-                // 이어쓰기만 컴포저를 비운다. 재생성과 입력 수정은 쓰던 초안을 건드리지 않는다.
-                // 다음 턴의 입력이 앞 턴에서 채운 문장과 대조되면 안 된다.
-                sent = SentInput(composer = composer, filled = filled)
+            // 이어쓰기만 컴포저를 비운다. 재생성과 입력 수정은 쓰던 초안을 건드리지 않는다.
+            // 다음 턴의 입력이 앞 턴에서 채운 문장과 대조되면 안 된다.
+            val sent = if (kind == GenerationKind.Continue) SentInput(composer = composer, filled = filled) else null
+            if (sent != null) {
                 filled = null
                 composer = composer.cleared()
-            } else {
-                sent = null
             }
-            replacingTurnId = replacedTurnId
-            isEditGeneration = isEdit
+            generation = Generation.Active(kind, Generation.Phase.RECEIVING, sent)
             choicesJob?.cancel()
             realtimeImageNudgeJob?.cancel()
-            isStreaming = true
             streamJob =
                 viewModelScope.launch {
                     dispatchEvent(
-                        if (replacedTurnId == null) {
+                        if (kind == GenerationKind.Continue) {
                             ChatRoomEvent.SendStarted(
                                 userInput = userInput,
                                 composer = composer,
@@ -1328,8 +1350,7 @@ class ChatRoomViewModel
                                 turns = turns,
                                 userInput = userInput,
                                 realtimeImage = realtimeImage,
-                                replacingTurnId = replacedTurnId,
-                                hidesLaterTurns = isEdit,
+                                kind = kind,
                             )
                         },
                     )
@@ -1340,25 +1361,24 @@ class ChatRoomViewModel
 
         /**
          * 백그라운드에서는 기기가 프로세스를 얼리거나 연결을 끊어 재연결이 헛돌고, 그 실패 안내가 돌아온 화면에
-         * 뜬다. 방을 나갈 때처럼 수신만 멈추고(서버는 생성을 계속한다) 돌아오면 상세로 다시 맞춘다.
+         * 뜬다. 방을 나갈 때처럼 수신만 멈추고(서버는 생성을 계속한다) 돌아오면 상세로 다시 맞춘다. 결과를 확정하는
+         * 중에는 끊지 않는다.
          */
         private fun onForegroundChanged(foreground: Boolean) {
-            if (!foreground) {
-                if (receiving) {
-                    streamJob?.cancel()
-                    receivingPaused = true
-                }
-                return
+            val active = generation as? Generation.Active ?: return
+            if (!foreground && active.phase == Generation.Phase.RECEIVING) {
+                streamJob?.cancel()
+                generation = active.copy(phase = Generation.Phase.PAUSED)
+            } else if (foreground && active.phase == Generation.Phase.PAUSED) {
+                generation = active.copy(phase = Generation.Phase.SETTLING)
+                streamJob =
+                    viewModelScope.launch {
+                        // 나가 있는 동안의 결과를 모르니 끝내 받지 못한 것과 같이 상세로 판단하되, 같은 생성도 다시
+                        // 따라간다. 받는 동안 확정 목록은 바뀌지 않아 지금 목록이 기준이다.
+                        settleLost(active.kind, lostGenerationId = null, baseTurnCount = turns.size)
+                            ?.let { generating -> follow(first = null, generating = generating) }
+                    }
             }
-            if (!receivingPaused) return
-            receivingPaused = false
-            streamJob =
-                viewModelScope.launch {
-                    // 나가 있는 동안의 결과를 모르니 끝내 받지 못한 것과 같이 상세로 판단하되, 같은 생성도 다시
-                    // 따라간다.
-                    settleLost(lostGenerationId = null, baseTurnCount = turns.size)
-                        ?.let { generating -> follow(first = null, generating = generating) }
-                }
         }
 
         /**
@@ -1380,31 +1400,27 @@ class ChatRoomViewModel
                 next?.let { target -> beginResume(target) }
                 // 끊긴 뒤 새 턴이 저장됐는지 가리는 기준이다. 받는 동안 확정 목록은 바뀌지 않는다.
                 val baseTurnCount = turns.size
-                receiving = true
                 val end =
-                    try {
-                        followGeneration(
-                            first = connection,
-                            generationId = next?.generationId,
-                            resume = { generationId -> chatRepository.resumeGeneration(chatId, generationId) },
-                            findGenerationId = {
-                                chatRepository.chatDetail(chatId).map { detail -> detail.generatingTurn?.generationId }
-                            },
-                            onEvent = { event -> event.progressEvent()?.let { progress -> dispatchEvent(progress) } },
-                        )
-                    } finally {
-                        receiving = false
-                    }
-                next = settle(end, baseTurnCount) ?: return
+                    followGeneration(
+                        first = connection,
+                        generationId = next?.generationId,
+                        resume = { generationId -> chatRepository.resumeGeneration(chatId, generationId) },
+                        findGenerationId = {
+                            chatRepository.chatDetail(chatId).map { detail -> detail.generatingTurn?.generationId }
+                        },
+                        onEvent = { event -> event.progressEvent()?.let { progress -> dispatchEvent(progress) } },
+                    )
+                // 취소되면 여기 오지 않아 끊은 쪽이 정한 단계가 남는다.
+                val active = (generation as Generation.Active).copy(phase = Generation.Phase.SETTLING)
+                generation = active
+                next = settle(end, active, baseTurnCount) ?: return
                 connection = null
             }
         }
 
         private suspend fun beginResume(target: GeneratingTurn) {
-            replacingTurnId = target.targetTurnId
-            isEditGeneration = target.isEdit
-            sent = null
-            isStreaming = true
+            val kind = target.kind
+            generation = Generation.Active(kind, Generation.Phase.RECEIVING)
             choicesJob?.cancel()
             realtimeImageNudgeJob?.cancel()
             dispatchEvent(
@@ -1413,8 +1429,7 @@ class ChatRoomViewModel
                     userInput = target.userInput,
                     // 서버가 알려 주지 않아 지금 설정을 따른다. 진행 블록의 로딩 모양에만 쓰인다.
                     realtimeImage = realtimeImageEnabled,
-                    replacingTurnId = target.targetTurnId,
-                    hidesLaterTurns = target.isEdit,
+                    kind = kind,
                 ),
             )
         }
@@ -1439,93 +1454,102 @@ class ChatRoomViewModel
             return balance < required
         }
 
-        /** 끝난 결과로 화면을 확정한다. 이어받을 다른 생성이 있으면 돌려준다. */
+        /**
+         * 끝난 결과로 화면을 확정한다. 이어받을 다른 생성이 있으면 돌려준다.
+         *
+         * 잠금은 확정에 필요한 조회가 모두 끝난 뒤 [endGeneration] 으로 푼다. 먼저 풀면 그 사이 누른 전송이
+         * 가드에 막혀 조용히 사라지고, 다른 생성을 이어받는 경우 화면이 풀렸다 다시 잠긴다.
+         */
         private suspend fun settle(
             end: GenerationEnd,
+            active: Generation.Active,
             baseTurnCount: Int,
         ): GeneratingTurn? =
             when (end) {
                 GenerationEnd.Completed -> {
-                    completeTurn(reloadTurns())
+                    completeTurn(active.kind, reloadTurns())
                     null
                 }
 
                 is GenerationEnd.Failed -> {
-                    failTurn(end.message)
+                    failTurn(active, end.message)
                     null
                 }
 
-                is GenerationEnd.Rejected -> settleRejected(end.error)
+                is GenerationEnd.Rejected -> settleRejected(active, end.error)
 
-                is GenerationEnd.Lost -> settleLost(end.generationId, baseTurnCount)
+                is GenerationEnd.Lost -> settleLost(active.kind, end.generationId, baseTurnCount)
             }
 
         /**
-         * 턴이 저장됐다. [detail] 을 읽지 못했으면 **진행 블록을 걷지 않고 잠금만 푼다.** 턴은 이미
+         * 턴이 저장됐다. [detail] 을 읽지 못했으면 이어쓰기는 **진행 블록을 걷지 않고 잠금만 푼다.** 턴은 이미
          * 저장됐으므로 블록을 지우면 방금 받은 이야기가 화면에서 사라진다.
          */
-        private suspend fun completeTurn(detail: ChatDetail?) {
-            isStreaming = false
-            sent = null
+        private suspend fun completeTurn(
+            kind: GenerationKind,
+            detail: ChatDetail?,
+        ) {
             // 완료 순간의 설정으로 판단한다. 저장을 기다리는 중 토글이 바뀌어도 다시 판단하지 않는다.
             val imageWasEnabled = realtimeImageEnabled
-            if (replacingTurnId == null && preferences.recordCompletedTurn() == NUDGE_TURN_COUNT) {
+            if (kind == GenerationKind.Continue && preferences.recordCompletedTurn() == NUDGE_TURN_COUNT) {
                 realtimeImageNudgePending = !imageWasEnabled
             }
-            // 완료된 턴이 체험 한 회와 이프를 썼을 수 있다. 다음 턴의 배지와 잔액 선검사가 낡은 값을
-            // 보지 않게 둘 다 다시 읽는다.
-            viewModelScope.launch { trialsRepository.refresh() }
-            viewModelScope.launch { profileRepository.refresh() }
+            refreshCredits()
             if (detail != null) {
-                dispatchEvent(ChatRoomEvent.TurnConfirmed(turns))
+                endGeneration(ChatRoomEvent.TurnConfirmed(turns))
                 // 고친 턴은 새 턴으로 바뀌어 편집기가 붙을 자리가 없다.
-                if (isEditGeneration && editing?.turnId == replacingTurnId) updateEditing(null)
+                if (kind is GenerationKind.Edit && editing?.turnId == kind.turnId) updateEditing(null)
                 generateChoices()
             } else {
                 // 재생성과 입력 수정은 대상 턴이 목록에 그대로 있어 블록만 걷으면 기존 본문이 돌아온다.
-                dispatchEvent(
-                    if (replacingTurnId != null) ChatRoomEvent.StreamCleared else ChatRoomEvent.StreamSettled,
+                endGeneration(
+                    if (kind == GenerationKind.Continue) ChatRoomEvent.StreamSettled else ChatRoomEvent.StreamCleared,
                 )
                 dispatchEffect(ChatRoomEffect.ShowStreamFailure(null))
             }
-            finishStream()
         }
 
         /**
          * 서버가 생성을 실패로 끝냈다(`error` 사건).
          *
-         * **블록을 걷는 것이 곧 복원이다** — 이어쓰기면 낙관적으로 붙였던 밴드가 사라지고, 재생성이면
-         * 자리를 지키고 있던 대상 턴이, 입력 수정이면 숨겼던 뒤의 턴과 고치던 입력이 그대로 다시 보인다. 실패로 끝나도 저장된 턴이 있을 수 있어 확정
-         * 상태를 다시 읽은 뒤 알린다.
+         * **블록을 걷는 것이 곧 복원이다.** 이어쓰기면 낙관적으로 붙였던 밴드가 사라지고, 재생성이면 자리를 지키고
+         * 있던 대상 턴이, 입력 수정이면 숨겼던 뒤의 턴과 고치던 입력이 그대로 다시 보인다. 실패로 끝나도 저장된 턴이
+         * 있을 수 있어 확정 상태를 다시 읽은 뒤 알린다.
          */
-        private suspend fun failTurn(message: String?) {
-            clearStream()
-            showTurns(reloadTurns())
-            showStreamFailure(message)
-            finishStream()
+        private suspend fun failTurn(
+            active: Generation.Active,
+            message: String?,
+        ) {
+            val detail = reloadTurns()
+            restoreSent(active.sent)
+            endWithTurns(detail)
+            showStreamFailure(active.kind, message)
         }
 
         /**
          * 처음 연결이 열리지 못했다. 402 는 이프 안내로 끝난다.
          *
          * 그 밖에는 요청이 서버에 닿았거나 다른 곳의 생성과 부딪혔을 수 있어 상세를 다시 읽고, 생성이
-         * 진행 중이면 그 생성을 이어받는다. 409 는 서버가 받지 않은 요청이라 안내 없이 최신 상태만 보인다.
-         * 생성 중(`CHAT_TURN_IN_PROGRESS`)이면 상세에 생성 중인 턴이 있어 이어받고, 낡은 화면
+         * 진행 중이면 잠금을 풀지 않고 그 생성을 이어받는다. 409 는 서버가 받지 않은 요청이라 안내 없이 최신 상태만
+         * 보인다. 생성 중(`CHAT_TURN_IN_PROGRESS`)이면 상세에 생성 중인 턴이 있어 이어받고, 낡은 화면
          * (`CHAT_TURN_STALE`)이나 엔딩 도달(`CHAT_ENDED`)이면 최신 턴이 보인다.
          */
-        private suspend fun settleRejected(error: DomainError): GeneratingTurn? {
-            clearStream()
+        private suspend fun settleRejected(
+            active: Generation.Active,
+            error: DomainError,
+        ): GeneratingTurn? {
             val status = (error as? DomainError.Server)?.status
             if (status == HTTP_PAYMENT_REQUIRED) {
+                restoreSent(active.sent)
+                endGeneration(ChatRoomEvent.StreamCleared)
                 showCreditShortage()
-                finishStream()
                 return null
             }
             val detail = reloadTurns()
+            restoreSent(active.sent)
             detail?.generatingTurn?.let { generating -> return generating }
-            showTurns(detail)
-            if (status != HTTP_CONFLICT) showStreamFailure(null)
-            finishStream()
+            endWithTurns(detail)
+            if (status != HTTP_CONFLICT) showStreamFailure(active.kind, null)
             return null
         }
 
@@ -1536,67 +1560,82 @@ class ChatRoomViewModel
          * 따라가지 않는다. 시도를 다 쓴 생성을 또 따라가면 끝없이 반복하고, 재진입이나 다시 보내기(409)로
          * 이어받을 수 있다. 이어쓰기는 새 턴이 저장됐으면, 입력 수정은 대상 턴이 숨겨졌으면 실패 안내 없이
          * 완료로 보인다. 재생성은 상세만으로 성공과 실패를 가리지 못해 확정 본문만 보인다.
+         *
+         * 서버에 닿은 입력이라 컴포저로 되돌리지 않는다.
          */
         private suspend fun settleLost(
+            kind: GenerationKind,
             lostGenerationId: String?,
             baseTurnCount: Int,
         ): GeneratingTurn? {
             val detail = reloadTurns()
             val generating = detail?.generatingTurn
             if (generating != null && generating.generationId != lostGenerationId) return generating
-            // 서버에 닿은 입력이라 컴포저로 되돌리지 않는다.
-            sent = null
+            if (kind is GenerationKind.Regenerate) {
+                // 결과를 모른 채 끝났어도 서버는 생성과 과금을 마쳤을 수 있다.
+                refreshCredits()
+                endWithTurns(detail)
+                return null
+            }
             val saved =
-                if (isEditGeneration) {
-                    turns.none { turn -> turn.id == replacingTurnId }
+                if (kind is GenerationKind.Edit) {
+                    turns.none { turn -> turn.id == kind.turnId }
                 } else {
                     turns.size > baseTurnCount
                 }
-            when {
-                replacingTurnId != null && !isEditGeneration -> {
-                    isStreaming = false
-                    if (detail != null) {
-                        dispatchEvent(ChatRoomEvent.TurnConfirmed(turns))
-                        generateChoices()
-                    } else {
-                        dispatchEvent(ChatRoomEvent.StreamCleared)
-                    }
-                    finishStream()
-                }
-
-                detail != null && saved -> completeTurn(detail)
-
-                else -> {
-                    clearStream()
-                    showTurns(detail)
-                    showStreamFailure(null)
-                    finishStream()
-                }
+            if (detail != null && saved) {
+                completeTurn(kind, detail)
+            } else {
+                endWithTurns(detail)
+                showStreamFailure(kind, null)
             }
             return null
         }
 
-        /** 진행 블록을 걷고 잠금을 푼다. 열지 못한 턴의 입력은 컴포저로 되돌린다. */
-        private suspend fun clearStream() {
-            isStreaming = false
-            dispatchEvent(ChatRoomEvent.StreamCleared)
-            // 이프가 모자라거나 요청이 닿지 못한 실패에 사용자가 쓴 문장을 없앨 이유가 없다. 받는 동안
-            // 컴포저는 잠겨 있어 새 초안을 덮지 않는다.
-            sent?.let { restored ->
-                sent = null
-                filled = restored.filled
-                updateComposer(restored.composer)
-            }
+        /**
+         * 끝난 생성이 체험 한 회와 이프를 썼을 수 있다. 다음 턴의 비용 배지와 잔액 선검사가 낡은 값을 보지 않게
+         * 둘 다 다시 읽는다.
+         */
+        private fun refreshCredits() {
+            viewModelScope.launch { trialsRepository.refresh() }
+            viewModelScope.launch { profileRepository.refresh() }
         }
 
-        private fun finishStream() {
-            replacingTurnId = null
-            isEditGeneration = false
+        /** 생성을 끝내며 같은 사건으로 화면 잠금을 푼다. 가드와 화면 잠금이 어긋나는 틈을 두지 않는다. */
+        private suspend fun endGeneration(event: ChatRoomEvent) {
+            generation = Generation.Idle
+            dispatchEvent(event)
             scheduleRealtimeImageNudge()
         }
 
-        private suspend fun showStreamFailure(message: String?) {
-            analytics.track(AnalyticsEvent.StreamErrorShown(chatId, turns.activeTurnNumber(replacingTurnId)))
+        /**
+         * 진행 블록을 걷고 잠금을 푼다. 다시 읽은 확정 목록이 있으면 같은 사건으로 바꾸고 마지막 턴의 선택지를
+         * 만든다. 두 사건으로 나누면 한 프레임 동안 화면이 수축한다.
+         */
+        private suspend fun endWithTurns(detail: ChatDetail?) {
+            if (detail == null) {
+                endGeneration(ChatRoomEvent.StreamCleared)
+                return
+            }
+            endGeneration(ChatRoomEvent.TurnConfirmed(turns))
+            generateChoices()
+        }
+
+        /**
+         * 서버가 받지 않은 입력을 컴포저로 되돌린다. 이프가 모자라거나 요청이 닿지 못한 실패에 사용자가 쓴 문장을
+         * 없앨 이유가 없다. 받는 동안 컴포저는 잠겨 있어 새 초안을 덮지 않는다.
+         */
+        private suspend fun restoreSent(sent: SentInput?) {
+            sent ?: return
+            filled = sent.filled
+            updateComposer(sent.composer)
+        }
+
+        private suspend fun showStreamFailure(
+            kind: GenerationKind,
+            message: String?,
+        ) {
+            analytics.track(AnalyticsEvent.StreamErrorShown(chatId, turns.activeTurnNumber(kind.replacingTurnId)))
             dispatchEffect(ChatRoomEffect.ShowStreamFailure(message))
         }
 
@@ -1611,13 +1650,6 @@ class ChatRoomViewModel
             return detail
         }
 
-        /** 다시 읽은 확정 목록을 보이고 마지막 턴의 선택지를 만든다. */
-        private suspend fun showTurns(detail: ChatDetail?) {
-            if (detail == null) return
-            dispatchEvent(ChatRoomEvent.TurnsRefreshed(turns))
-            generateChoices()
-        }
-
         /**
          * 마지막 턴의 선택지를 만든다. 조건을 만족하지 않으면 아무것도 하지 않는다.
          *
@@ -1628,7 +1660,7 @@ class ChatRoomViewModel
          */
         private fun generateChoices() {
             val lastTurn = turns.lastOrNull() ?: return
-            if (!shouldGenerateChoices(lastTurn, choicesEnabled, isStreaming)) return
+            if (!shouldGenerateChoices(lastTurn, choicesEnabled, isGenerating)) return
 
             val turnId = lastTurn.id
             choicesJob?.cancel()
@@ -1647,12 +1679,12 @@ class ChatRoomViewModel
         }
 
         private fun scheduleRealtimeImageNudge() {
-            if (!realtimeImageNudgePending || isStreaming) return
+            if (!realtimeImageNudgePending || isGenerating) return
             realtimeImageNudgeJob?.cancel()
             realtimeImageNudgeJob =
                 viewModelScope.launch {
                     delay(NUDGE_DELAY_MILLIS)
-                    if (!isStreaming && realtimeImageNudgePending) {
+                    if (!isGenerating && realtimeImageNudgePending) {
                         realtimeImageNudgePending = false
                         dispatchEvent(ChatRoomEvent.SettingsChanged(open = true, nudgeOpen = true))
                     }
@@ -1775,12 +1807,6 @@ private fun reduceMenu(
         else -> state
     }
 
-/** 전송하며 비운 컴포저와 채우기 기억. 되돌릴 때 둘이 함께 돌아가야 출처 판정이 어긋나지 않는다. */
-private data class SentInput(
-    val composer: ChatComposerState,
-    val filled: FilledSuggestion?,
-)
-
 /** 턴 진행 사건. 한 `when` 에 모으면 분기가 읽기 어려울 만큼 늘어난다. */
 private fun reduceTurn(
     state: ChatRoomUiState,
@@ -1791,7 +1817,7 @@ private fun reduceTurn(
             state.copy(
                 composer = event.composer,
                 streaming = StreamingTurn(userInput = event.userInput, realtimeImage = event.realtimeImage),
-                isStreaming = true,
+                generation = GenerationKind.Continue,
                 choicesProgress = null,
             )
 
@@ -1799,9 +1825,7 @@ private fun reduceTurn(
             state.copy(
                 turns = event.turns,
                 streaming = StreamingTurn(userInput = event.userInput, realtimeImage = event.realtimeImage),
-                isStreaming = true,
-                replacingTurnId = event.replacingTurnId,
-                hidesLaterTurns = event.hidesLaterTurns,
+                generation = event.kind,
                 choicesProgress = null,
             )
 
@@ -1820,21 +1844,13 @@ private fun reduceTurn(
                     },
             )
 
-        is ChatRoomEvent.TurnConfirmed ->
-            state.copy(
-                turns = event.turns,
-                streaming = null,
-                isStreaming = false,
-                replacingTurnId = null,
-                hidesLaterTurns = false,
-            )
+        is ChatRoomEvent.TurnConfirmed -> state.copy(turns = event.turns, streaming = null, generation = null)
 
         is ChatRoomEvent.TurnsRefreshed -> state.copy(turns = event.turns, choicesProgress = null)
 
-        ChatRoomEvent.StreamCleared ->
-            state.copy(streaming = null, isStreaming = false, replacingTurnId = null, hidesLaterTurns = false)
+        ChatRoomEvent.StreamCleared -> state.copy(streaming = null, generation = null)
 
-        ChatRoomEvent.StreamSettled -> state.copy(isStreaming = false)
+        ChatRoomEvent.StreamSettled -> state.copy(generation = null)
 
         else -> reduceChoices(state, event)
     }
