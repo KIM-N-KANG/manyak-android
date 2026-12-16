@@ -25,10 +25,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,6 +120,27 @@ class StorylineGenerationServerDraftTest {
             assertTrue(leaving.isCompleted)
             val saved = server.stored[TEST_DRAFT_ID]?.first as PendingStoryCreation.Draft
             assertEquals(0, saved.progress.selectedStorylineIndex)
+        }
+
+    @Test
+    fun `임시 저장 응답이 오지 않아도 이탈은 5초 뒤에 떠난다`() =
+        runTest {
+            val store = store()
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            server.gate = CompletableDeferred()
+
+            store.markStorylineSelected(0)
+            store.saveDraft()
+            runCurrent()
+            val leaving = launch { store.leaveFunnel() }
+            advanceTimeBy(4_999)
+            assertFalse(leaving.isCompleted)
+            advanceTimeBy(2)
+
+            assertTrue(leaving.isCompleted)
+            assertEquals(StorylineGenerationState.Idle, store.state.value)
         }
 
     @Test

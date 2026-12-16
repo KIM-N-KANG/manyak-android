@@ -478,10 +478,7 @@ class CreateAdditionalInfoViewModel
             when (intent) {
                 CreateAdditionalInfoIntent.LeaveFunnel -> leaveFunnel(confirmed = false)
 
-                CreateAdditionalInfoIntent.ConfirmLeaveFunnel -> {
-                    analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.ADDITIONAL_INFO))
-                    leaveFunnel(confirmed = true)
-                }
+                CreateAdditionalInfoIntent.ConfirmLeaveFunnel -> leaveFunnel(confirmed = true)
 
                 CreateAdditionalInfoIntent.DismissExitWarning ->
                     dispatchEvent(CreateAdditionalInfoEvent.ExitWarningChanged(null))
@@ -508,6 +505,8 @@ class CreateAdditionalInfoViewModel
          * 확인이다. 저장할 것도 저장된 것도 없으면 묻지 않고 나간다.
          */
         private suspend fun leaveFunnel(confirmed: Boolean) {
+            // 이탈을 시작했으면 저장을 기다리는 동안 큐에 쌓인 뒤로가기와 확인은 버린다.
+            if (isLeaving) return
             val warning =
                 when {
                     confirmed -> null
@@ -521,11 +520,8 @@ class CreateAdditionalInfoViewModel
                 dispatchEvent(CreateAdditionalInfoEvent.ExitWarningChanged(warning))
                 return
             }
-            if (confirmed) {
-                dispatchEvent(CreateAdditionalInfoEvent.ExitWarningChanged(null))
-            } else {
-                analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.ADDITIONAL_INFO))
-            }
+            if (confirmed) dispatchEvent(CreateAdditionalInfoEvent.ExitWarningChanged(null))
+            analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.ADDITIONAL_INFO))
             isLeaving = true
             storylineGenerationStore.leaveFunnel()
             dispatchEffect(CreateAdditionalInfoEffect.ExitFunnel)
@@ -695,9 +691,12 @@ private fun CreateAdditionalInfoIntent.CompletionOptionIntent.toEvent(): CreateA
             )
     }
 
-/** 저장한 뒤 비활성화됐거나 다른 곳에서 고른 화풍이 목록에 없으면 고르지 않은 것으로 본다. 목록을 아직 모르면 그대로 둔다. */
+/**
+ * 저장한 뒤 비활성화됐거나 다른 곳에서 고른 화풍이 목록에 없으면 고르지 않은 것으로 본다. 목록을 아직 모르거나 빈 목록이면
+ * 판단할 근거가 없어 그대로 둔다. 지우면 다음 저장이 서버 초안의 화풍까지 지운다.
+ */
 private fun String?.availableIn(artStyles: List<ArtStyle>?): String? =
-    takeIf { code -> artStyles == null || artStyles.any { it.code == code } }
+    takeIf { code -> artStyles.isNullOrEmpty() || artStyles.any { it.code == code } }
 
 private fun CreateAdditionalInfoUiState.reduceCompletionOption(
     event: CreateAdditionalInfoEvent.CompletionOptionEvent,

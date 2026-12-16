@@ -326,18 +326,22 @@ class GeneralStoryViewModel
             }
         }
 
-        /** [announceSaved]는 헤더 버튼을 거치지 않은 저장(충돌 뒤 덮어쓰기)의 성공을 직접 알릴 때 쓴다. */
+        /**
+         * [overwriteVersion]이 있으면 충돌 뒤 덮어쓰기다. 헤더 버튼을 거치지 않아 성공을 직접 알리고, 줄 선 저장이 끝난 뒤
+         * 그 버전을 기준으로 보낸다.
+         */
         private fun saveDraft(
             showToast: Boolean,
-            announceSaved: Boolean = false,
+            overwriteVersion: Int? = null,
         ) {
             val draft = draft ?: return
             val previous = saveJob?.takeIf { it.isActive }
-            // 진행 중과 성공 뒤 잠금은 버튼 연타만 막는다. 백그라운드 전환 저장은 앞 저장이 끝난 뒤 그때의 입력으로 이어 보낸다.
-            if (showToast && (previous != null || uiState.value.saveLocked)) return
+            // 진행 중과 성공 뒤 잠금은 버튼 연타만 막는다. 백그라운드 전환 저장과 덮어쓰기는 앞 저장이 끝난 뒤 이어 보낸다.
+            if (showToast && overwriteVersion == null && isSaveBusy(previous)) return
             saveJob =
                 writeScope.launch {
                     previous?.join()
+                    overwriteVersion?.let { draft.version = it }
                     val state = uiState.value
                     // 백그라운드 저장은 마지막으로 저장한 내용과 같으면 다시 쓰지 않는다.
                     if (!canSaveGeneralDraft(state, acceptedId, draft.savedForm.takeUnless { showToast })) return@launch
@@ -353,7 +357,7 @@ class GeneralStoryViewModel
                         saved = result is StoryDraftSave.Saved
                         // 백그라운드 전환 저장(showToast 가 거짓)은 실패도 알리지 않는다.
                         result.conflictVersion(showToast)?.let { updateIfAlive(GeneralEditorEvent.DraftConflict(it)) }
-                        result.toastMessage(showToast, announceSaved)?.let { message(it) }
+                        result.toastMessage(showToast, announceSaved = overwriteVersion != null)?.let { message(it) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -373,13 +377,14 @@ class GeneralStoryViewModel
                 }
         }
 
+        private fun isSaveBusy(previous: Job?): Boolean = previous != null || uiState.value.saveLocked
+
         /** 덮어쓰기는 충돌 응답의 현재 버전을 기준으로 지금 입력을 다시 보낸다. 남겨두면 서버 내용을 그대로 둔다. */
         private suspend fun resolveDraftConflict(overwrite: Boolean) {
             val version = uiState.value.draftConflictVersion ?: return
             dispatchEvent(GeneralEditorEvent.DraftConflict(null))
             if (!overwrite) return
-            draft?.version = version
-            saveDraft(showToast = true, announceSaved = true)
+            saveDraft(showToast = true, overwriteVersion = version)
         }
 
         private suspend fun submit() {

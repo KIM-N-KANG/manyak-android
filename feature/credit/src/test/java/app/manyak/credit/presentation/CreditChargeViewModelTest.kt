@@ -167,6 +167,16 @@ class CreditChargeViewModelTest {
 
             assertEquals(listOf<String?>(null, null), fixture.creditRepository.transactionCursors)
             assertTrue(fixture.viewModel.uiState.value.history.isRefreshing)
+
+            fixture.creditRepository.firstPageGate?.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf<String?>(null, null), fixture.creditRepository.transactionCursors)
+            val history = fixture.viewModel.uiState.value.history
+            assertFalse(history.isRefreshing)
+            assertFalse(history.isLoadingMore)
+            assertEquals(1, history.items.size)
+            assertEquals("next", history.nextCursor)
         }
 
     @Test

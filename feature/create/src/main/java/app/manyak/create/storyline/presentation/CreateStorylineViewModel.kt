@@ -392,6 +392,8 @@ class CreateStorylineViewModel
          * 확인이다. 저장할 것도 저장된 것도 없으면 묻지 않고 나간다.
          */
         private suspend fun leaveFunnel(confirmed: Boolean) {
+            // 이탈을 시작했으면 저장을 기다리는 동안 큐에 쌓인 뒤로가기와 확인은 버린다.
+            if (isLeaving) return
             val warning =
                 when {
                     confirmed -> null
@@ -405,11 +407,8 @@ class CreateStorylineViewModel
                 dispatchEvent(CreateStorylineEvent.ExitWarningChanged(warning))
                 return
             }
-            if (confirmed) {
-                dispatchEvent(CreateStorylineEvent.ExitWarningChanged(null))
-            } else {
-                analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT))
-            }
+            if (confirmed) dispatchEvent(CreateStorylineEvent.ExitWarningChanged(null))
+            analytics.track(AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT))
             isLeaving = true
             storylineGenerationStore.leaveFunnel()
             dispatchEffect(CreateStorylineEffect.ExitFunnel)
@@ -650,7 +649,6 @@ private fun CreateStorylineIntent.analyticsEvent(
                 ?.takeIf { index in state.storylines.indices }
                 ?.let { AnalyticsEvent.StorylineTabSelected(it, index) }
         CreateStorylineIntent.Regenerate -> creationId?.let(AnalyticsEvent::RegenerateStorylineButtonClicked)
-        CreateStorylineIntent.ConfirmLeaveFunnel -> AnalyticsEvent.CreateExitButtonClicked(CreateStep.STORYLINE_SELECT)
         CreateStorylineIntent.ShowSelectedKeywords -> creationId?.let(AnalyticsEvent::SelectedTagsButtonClicked)
         CreateStorylineIntent.ConfirmSelection ->
             creationId

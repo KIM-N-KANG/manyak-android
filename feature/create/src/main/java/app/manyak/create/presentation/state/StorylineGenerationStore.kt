@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import javax.inject.Inject
 
@@ -683,8 +684,9 @@ class StorylineGenerationStore
          * 서버에서 계속 돌고 있는 복구 대상이라 유지한다. 스토어는 초기화된다.
          */
         suspend fun leaveFunnel() {
-            // 진행 중인 임시 저장은 끊지 않고 끝날 때까지 기다린다. 쓰기를 끊으면 무엇이 남았는지 알 수 없다.
-            draftSaveJob?.join()
+            // 진행 중인 임시 저장은 끝날 때까지 기다린다. 쓰기를 끊으면 무엇이 남았는지 알 수 없다. 응답이 멈춘 네트워크에서
+            // 화면이 굳지 않도록 기다림에는 상한을 둔다.
+            withTimeoutOrNull(LEAVE_DRAFT_SAVE_WAIT_MILLIS) { draftSaveJob?.join() }
             leftFunnel = true
             // 생성 직후 곧바로 닫아도 복구 requestId 가 디스크에 남도록 요청 단계를 한 번 더 확정한다.
             val generatingCommand =
@@ -911,3 +913,5 @@ private fun PendingStoryCreation?.isInFlight(): Boolean = this is PendingStoryCr
 private const val HTTP_CONFLICT = 409
 
 private const val REGENERATE_COOLDOWN_MILLIS = 500L
+
+private const val LEAVE_DRAFT_SAVE_WAIT_MILLIS = 5_000L

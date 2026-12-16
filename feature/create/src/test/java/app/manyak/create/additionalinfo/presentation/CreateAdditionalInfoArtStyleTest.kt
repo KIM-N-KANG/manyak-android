@@ -1,5 +1,7 @@
 package app.manyak.create.additionalinfo.presentation
 
+import app.manyak.common.domain.error.DomainResult
+import app.manyak.create.entity.ArtStyle
 import app.manyak.create.entity.CreationProgress
 import app.manyak.create.entity.PendingStoryCreation
 import app.manyak.create.presentation.state.StorylineGenerationStore
@@ -63,18 +65,33 @@ class CreateAdditionalInfoArtStyleTest {
             assertEquals("ANIME", fixture.viewModel.uiState.value.selectedArtStyle)
         }
 
+    @Test
+    fun `화풍 목록이 비어 오면 저장된 화풍을 그대로 둔다`() =
+        runTest(dispatcher) {
+            val fixture = resumedWithArtStyle("ANIME", artStyleList = emptyList())
+            advanceUntilIdle()
+
+            assertEquals("ANIME", fixture.viewModel.uiState.value.selectedArtStyle)
+            assertEquals("ANIME", fixture.store.progress.artStyle)
+        }
+
     private class ResumedFixture(
         val viewModel: CreateAdditionalInfoViewModel,
         val store: StorylineGenerationStore,
         val submitter: FakeStoryCompletionSubmitter,
     )
 
-    /** [artStyle]을 고른 저장본으로 재개한다. [artStylesFirst]가 거짓이면 화풍 목록이 복원 뒤에 도착한다. */
+    /**
+     * [artStyle]을 고른 저장본으로 재개한다. [artStylesFirst]가 거짓이면 화풍 목록이 복원 뒤에 도착한다.
+     * [artStyleList]가 있으면 화풍 조회가 그 목록으로 성공한다.
+     */
     private fun TestScope.resumedWithArtStyle(
         artStyle: String,
         artStylesFirst: Boolean = true,
+        artStyleList: List<ArtStyle>? = null,
     ): ResumedFixture {
         val repository = FakeStoryCreationRepository()
+        artStyleList?.let { repository.queuedArtStylesResults += DomainResult.Success(it) }
         val artStyles = CompletableDeferred<Unit>()
         if (!artStylesFirst) repository.artStylesGate = artStyles
         val submitter = FakeStoryCompletionSubmitter()

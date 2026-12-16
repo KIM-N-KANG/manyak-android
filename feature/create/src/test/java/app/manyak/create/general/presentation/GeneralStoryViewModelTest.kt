@@ -286,6 +286,48 @@ class GeneralStoryViewModelTest {
         }
 
     @Test
+    fun overwrite_during_a_queued_background_save_is_sent_after_it() =
+        runTest(dispatcher) {
+            val first = CompletableDeferred<Unit>()
+            val drafts =
+                GeneralDraftStoreFake().apply {
+                    gate = first
+                    saveResults += StoryDraftSave.Conflict(7)
+                    // 줄 선 저장의 응답이 버전을 바꿔도 덮어쓰기는 충돌이 알려 준 버전을 기준으로 보낸다.
+                    saveResults += StoryDraftSave.Saved(4)
+                }
+            val model = model(drafts = drafts)
+            advanceUntilIdle()
+            model.onIntent(GeneralEditorIntent.SaveDraft())
+            advanceUntilIdle()
+            model.onIntent(
+                GeneralEditorIntent.ChangeForm(
+                    model.uiState.value.form
+                        .copy(title = "고친 제목"),
+                ),
+            )
+            model.onIntent(GeneralEditorIntent.SaveDraft(false))
+            advanceUntilIdle()
+            val second = CompletableDeferred<Unit>()
+            drafts.gate = second
+            first.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(7, model.uiState.value.draftConflictVersion)
+
+            model.onIntent(GeneralEditorIntent.ResolveDraftConflict(overwrite = true))
+            advanceUntilIdle()
+            second.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(3, 3, 7), drafts.baseVersions)
+            assertEquals("고친 제목", drafts.form.title)
+            assertEquals(
+                GeneralEditorEffect.Message(GeneralEditorMessage.DRAFT_SAVED),
+                model.uiEffect.first(),
+            )
+        }
+
+    @Test
     fun a_background_save_failure_stays_silent() =
         runTest(dispatcher) {
             val drafts =
