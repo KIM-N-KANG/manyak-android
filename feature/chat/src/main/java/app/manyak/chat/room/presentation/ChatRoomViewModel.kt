@@ -674,6 +674,12 @@ class ChatRoomViewModel
         private val isGenerating: Boolean
             get() = generation is Generation.Active
 
+        /**
+         * 앱이 보이는지. 끊는 순간에 받는 중이 아니었던 생성(삭제를 기다리거나 결과를 확정하는 중)도 나중에 이어받을 때
+         * 이 값을 보고 받지 않는다. 화면이 보이기 전에 시작한 첫 진입의 수신을 멈추지 않도록 보이는 것으로 시작한다.
+         */
+        private var isForeground = true
+
         /** 채우기로 입력창에 넣어 둔 추천 원문. 전송에 성공하면 비운다. */
         private var filled: FilledSuggestion? = null
 
@@ -1362,9 +1368,10 @@ class ChatRoomViewModel
         /**
          * 백그라운드에서는 기기가 프로세스를 얼리거나 연결을 끊어 재연결이 헛돌고, 그 실패 안내가 돌아온 화면에
          * 뜬다. 방을 나갈 때처럼 수신만 멈추고(서버는 생성을 계속한다) 돌아오면 상세로 다시 맞춘다. 결과를 확정하는
-         * 중에는 끊지 않는다.
+         * 중에는 끊지 않고, 확정이 다른 생성으로 이어지면 그 생성을 받지 않고 멈춘다.
          */
         private fun onForegroundChanged(foreground: Boolean) {
+            isForeground = foreground
             val active = generation as? Generation.Active ?: return
             if (!foreground && active.phase == Generation.Phase.RECEIVING) {
                 streamJob?.cancel()
@@ -1397,7 +1404,11 @@ class ChatRoomViewModel
             var connection = first
             var next = generating
             while (true) {
-                next?.let { target -> beginResume(target) }
+                if (next != null) {
+                    beginResume(next)
+                    // 백그라운드라 멈춰 둔 생성은 돌아올 때 상세로 다시 맞춘다. 그 사이 돌아왔으면 복귀가 이미 맡았다.
+                    if ((generation as? Generation.Active)?.phase != Generation.Phase.RECEIVING) return
+                }
                 // 끊긴 뒤 새 턴이 저장됐는지 가리는 기준이다. 받는 동안 확정 목록은 바뀌지 않는다.
                 val baseTurnCount = turns.size
                 val end =
@@ -1420,7 +1431,8 @@ class ChatRoomViewModel
 
         private suspend fun beginResume(target: GeneratingTurn) {
             val kind = target.kind
-            generation = Generation.Active(kind, Generation.Phase.RECEIVING)
+            val phase = if (isForeground) Generation.Phase.RECEIVING else Generation.Phase.PAUSED
+            generation = Generation.Active(kind, phase)
             choicesJob?.cancel()
             realtimeImageNudgeJob?.cancel()
             dispatchEvent(

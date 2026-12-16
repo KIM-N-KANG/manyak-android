@@ -371,6 +371,28 @@ class ChatRoomStreamTest {
         }
 
     @Test
+    fun `잠금이 풀린 직후 보내기를 연타해도 요청이 하나다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = startStreaming(repository)
+            repository.queuedChatDetailResults += DomainResult.Success(detailWithTwoTurns())
+            repository.streamEvents.send(ChatStreamEvent.Completed)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLocked)
+
+            viewModel.onIntent(ChatRoomIntent.InputModeChanged(ChatInputMode.PLAIN))
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("한 번 더"))
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            // 보내면 입력이 비므로 다시 채워 둬야 잠금만으로 막는지 본다.
+            viewModel.onIntent(ChatRoomIntent.PlainTextChanged("또 한 번"))
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertEquals(listOf("문을 연다", "한 번 더"), repository.streamedInputs)
+        }
+
+    @Test
     fun `입력 모드를 바꾸면 저장하고 쓰던 내용을 옮긴다`() =
         runTest(dispatcher) {
             val repository = FakeChatRepository()

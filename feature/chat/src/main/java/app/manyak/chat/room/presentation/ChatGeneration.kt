@@ -42,7 +42,8 @@ internal val GeneratingTurn.kind: GenerationKind
  * 채팅방이 따라가는 생성 하나의 수명. 전송, 재생성, 입력 수정의 가드와 화면 잠금이 이 값 하나를 본다.
  *
  * [Idle] 에서 [Phase.RECEIVING] 으로 열리고, 받는 중에서 [Phase.PAUSED] 나 [Phase.SETTLING] 으로, 멈춘 수신에서
- * [Phase.SETTLING] 으로 간다. 확정 중에서는 [Idle] 로 끝나거나 다른 생성의 [Phase.RECEIVING] 으로 이어진다.
+ * [Phase.SETTLING] 으로 간다. 확정 중에서는 [Idle] 로 끝나거나 다른 생성으로 이어지는데, 앱이 보이면
+ * [Phase.RECEIVING] 이고 백그라운드면 [Phase.PAUSED] 다.
  */
 internal sealed interface Generation {
     data object Idle : Generation
@@ -58,7 +59,7 @@ internal sealed interface Generation {
         /** 사건을 받는 중. 백그라운드로 가면 끊는다. */
         RECEIVING,
 
-        /** 백그라운드로 가며 수신을 끊었다. 돌아오면 상세로 다시 맞춘다. */
+        /** 백그라운드라 수신을 끊었거나 이어받은 생성을 받지 않았다. 돌아오면 상세로 다시 맞춘다. */
         PAUSED,
 
         /** 결과를 상세로 확정하는 중. 백그라운드로 가도 끊지 않는다. 삭제가 끊었으면 삭제 결과가 다음을 정한다. */

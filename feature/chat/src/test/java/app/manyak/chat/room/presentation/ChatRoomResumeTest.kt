@@ -234,6 +234,36 @@ class ChatRoomResumeTest {
         }
 
     @Test
+    fun `확정하는 중에 백그라운드로 가면 다른 생성을 받지 않고 그 자리에 잠가 두었다가 돌아와서 받는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = sending(repository)
+            val gate = CompletableDeferred<Unit>()
+            repository.chatDetailGate = gate
+            val regenerating = GeneratingTurn("gen-3", userInput = "문을 연다.", targetTurnId = 1)
+            repository.queuedChatDetailResults += DomainResult.Success(detail(generating = regenerating))
+            repository.streamEvents.send(ChatStreamEvent.Failed(DomainError.Server(409, null, null)))
+            advanceUntilIdle()
+
+            viewModel.onIntent(ChatRoomIntent.Backgrounded)
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(emptyList<String>(), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+            assertEquals(1L, viewModel.uiState.value.replacingTurnId)
+
+            repository.queuedChatDetailResults += DomainResult.Success(detail(generating = regenerating))
+            viewModel.onIntent(ChatRoomIntent.Foregrounded)
+            advanceUntilIdle()
+
+            assertEquals(listOf("gen-3"), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+            assertNoEffect(viewModel)
+        }
+
+    @Test
     fun `생성을 시작하지 못하면 입력을 되돌리고 실패를 알린다`() =
         runTest(dispatcher) {
             val repository = FakeChatRepository()

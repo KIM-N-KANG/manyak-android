@@ -1,6 +1,9 @@
 package app.manyak.chat.room.presentation
 
+import app.manyak.designsystem.text.PassageSegment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatAnchorPadTest {
@@ -36,4 +39,55 @@ class ChatAnchorPadTest {
         // 경계에서 음수로 내려가지 않는다.
         assertEquals(0, anchorPadFloor(viewportEndOffset = 1000, padOffset = 1000))
     }
+
+    @Test
+    fun `같은 생성을 받는 동안에는 진행 블록 자리가 그대로라 앵커를 다시 걸지 않는다`() {
+        val receiving = receiving(GenerationKind.Continue)
+        // 조각이 쌓여도, 돌아와서 같은 생성을 다시 받아 블록을 새로 열어도 자리는 같다.
+        val tokens = listOf(PassageSegment.Text("문이"))
+        val withTokens = receiving.copy(streaming = receiving.streaming?.copy(segments = tokens))
+        val reopened = receiving.copy(streaming = StreamingTurn(userInput = "문을 연다", realtimeImage = false))
+
+        assertEquals(streamingSlotOf(receiving), streamingSlotOf(withTokens))
+        assertEquals(streamingSlotOf(receiving), streamingSlotOf(reopened))
+    }
+
+    @Test
+    fun `다른 종류의 생성을 이어받으면 진행 블록 자리가 바뀐다`() {
+        val sent = streamingSlotOf(receiving(GenerationKind.Continue))
+
+        assertNotEquals(sent, streamingSlotOf(receiving(GenerationKind.Regenerate(turnId = 2))))
+        assertNotEquals(sent, streamingSlotOf(receiving(GenerationKind.Edit(turnId = 1))))
+        assertNotEquals(
+            streamingSlotOf(receiving(GenerationKind.Regenerate(turnId = 2))),
+            streamingSlotOf(receiving(GenerationKind.Edit(turnId = 2))),
+        )
+    }
+
+    @Test
+    fun `같은 종류라도 블록이 놓일 자리가 달라졌을 때만 바뀐다`() {
+        val sent = receiving(GenerationKind.Continue)
+        // 보낸 턴이 저장된 뒤 다른 곳의 이어쓰기를 이어받았다. 블록은 새 턴 아래로 내려간다.
+        val afterSaved = sent.copy(turns = sent.turns + turn(id = 3))
+
+        assertNotEquals(streamingSlotOf(sent), streamingSlotOf(afterSaved))
+        assertNotEquals(
+            streamingSlotOf(receiving(GenerationKind.Regenerate(turnId = 1))),
+            streamingSlotOf(receiving(GenerationKind.Regenerate(turnId = 2))),
+        )
+    }
+
+    @Test
+    fun `생성 중이 아니면 자리가 없다`() {
+        assertNull(streamingSlotOf(ChatRoomUiState(turns = listOf(turn(id = 1)))))
+    }
+
+    private fun receiving(kind: GenerationKind) =
+        ChatRoomUiState(
+            turns = listOf(turn(id = 1), turn(id = 2)),
+            streaming = StreamingTurn(userInput = "문을 연다", realtimeImage = false),
+            generation = kind,
+        )
+
+    private fun turn(id: Long) = ChatRoomTurn(id = id, userInput = "문을 연다", aiOutput = "문이 열린다")
 }

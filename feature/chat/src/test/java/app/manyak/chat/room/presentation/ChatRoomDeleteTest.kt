@@ -157,6 +157,91 @@ class ChatRoomDeleteTest {
         }
 
     @Test
+    fun `백그라운드에서 삭제에 실패하면 이어받을 생성을 받지 않고 돌아와서 다시 맞춘다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            repository.deleteGate = gate
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Backgrounded)
+            advanceUntilIdle()
+            repository.queuedChatDetailResults += DomainResult.Success(generatingDetail("gen-1"))
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(emptyList<String>(), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+
+            repository.queuedChatDetailResults += DomainResult.Success(generatingDetail("gen-1"))
+            viewModel.onIntent(ChatRoomIntent.Foregrounded)
+            advanceUntilIdle()
+
+            assertEquals(listOf("gen-1"), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+        }
+
+    @Test
+    fun `삭제를 기다리는 동안 백그라운드를 오가도 삭제에 실패한 뒤 생성을 한 번만 이어받는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            repository.deleteGate = gate
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Backgrounded)
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Foregrounded)
+            advanceUntilIdle()
+            // 삭제 결과가 다음을 정하므로 그 전에는 다시 맞추지 않는다.
+            assertEquals(emptyList<String>(), repository.resumedGenerationIds)
+
+            repository.queuedChatDetailResults += DomainResult.Success(generatingDetail("gen-1"))
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf("gen-1"), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+            assertEquals(listOf<ChatRoomEffect>(ChatRoomEffect.ShowDeleteFailed), viewModel.effects())
+        }
+
+    @Test
+    fun `돌아온 직후 확정하는 중에 삭제에 실패하면 확정을 끊고 생성을 한 번만 이어받는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = streaming(repository)
+            repository.streamEvents.send(ChatStreamEvent.Started("gen-1"))
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.Backgrounded)
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            repository.chatDetailGate = gate
+            viewModel.onIntent(ChatRoomIntent.Foregrounded)
+            advanceUntilIdle()
+
+            repository.queuedDeleteResults += DomainResult.Failure(DomainError.Network)
+            viewModel.onIntent(ChatRoomIntent.DeleteConfirmed)
+            advanceUntilIdle()
+            repository.queuedChatDetailResults += DomainResult.Success(generatingDetail("gen-1"))
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf("gen-1"), repository.resumedGenerationIds)
+            assertTrue(viewModel.uiState.value.isLocked)
+            assertEquals(listOf<ChatRoomEffect>(ChatRoomEffect.ShowDeleteFailed), viewModel.effects())
+        }
+
+    @Test
     fun `삭제 실패 뒤 상세도 읽지 못하면 진행 블록을 걷고 잠금을 푼다`() =
         runTest(dispatcher) {
             val repository = FakeChatRepository()
@@ -229,6 +314,11 @@ class ChatRoomDeleteTest {
         buildList {
             while (true) add(withTimeoutOrNull(100) { uiEffect.first() } ?: break)
         }
+
+    private fun generatingDetail(generationId: String) =
+        sampleChatDetail().copy(
+            generatingTurn = GeneratingTurn(generationId, userInput = "문을 연다", targetTurnId = null),
+        )
 
     private fun twoTurns(): List<ChatTurn> =
         sampleChatDetail().turns + ChatTurn(id = 2, userInput = "문을 연다", aiOutput = "문이 열린다")
