@@ -6,7 +6,7 @@ import app.manyak.common.entity.auth.AuthProvider
 /**
  * 로그인된 계정에 다른 제공자를 더한다. 연동 해제는 서버가 제공하지 않으므로 이 계약에도 없다.
  *
- * 실패 사유 구분은 [app.manyak.core.domain.error.DomainError.Server] 의 상태·코드가 싣는다 —
+ * 실패 사유 구분은 [app.manyak.common.domain.error.DomainError.Server] 의 상태와 코드가 싣는다.
  * 이미 연동된 계정(409 `PROVIDER_ALREADY_LINKED`)과 다른 회원에게 붙은 계정
  * (409 `SOCIAL_ACCOUNT_LINKED_TO_OTHER_USER`)은 안내가 다르다.
  */

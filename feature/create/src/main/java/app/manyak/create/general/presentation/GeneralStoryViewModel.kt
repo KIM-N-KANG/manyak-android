@@ -677,7 +677,7 @@ class GeneralStoryViewModel
             form: GeneralStoryForm,
         ) {
             val errors = generalReviewErrors(submission, form)
-            dispatchEvent(GeneralEditorEvent.Review(submission, errors.fields, emptyList(), errors.notices))
+            dispatchEvent(GeneralEditorEvent.Review(submission, errors.fields, errors.notices))
         }
 
         private suspend fun <T> withEditorAuth(

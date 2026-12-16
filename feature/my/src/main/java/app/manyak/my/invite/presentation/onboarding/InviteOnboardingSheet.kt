@@ -112,9 +112,6 @@ private fun InviteOnboardingContent(
     onIntent: (InviteOnboardingIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val submitting by rememberUpdatedState(state.isSubmitting)
-    // 등록 중에는 끌어내려 닫는 것도 막는다 — 결과가 나오기 전에 화면이 사라지면 어떤 요청이
-    // 무엇이 됐는지 알 수 없다.
     val skip = { onIntent(InviteOnboardingIntent.Skip) }
 
     ManyakBottomSheet(

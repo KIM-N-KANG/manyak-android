@@ -108,8 +108,6 @@ private class FakeSessionRepository(
     override suspend fun signOut() = Unit
 
     override suspend fun withdraw(): DomainResult<Unit> = DomainResult.Success(Unit)
-
-    override suspend fun acknowledgeSessionEndNotice() = Unit
 }
 
 private class FakeProfileRepository(

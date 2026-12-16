@@ -10,5 +10,4 @@
     <string name="login_legal_terms">서비스 이용약관</string>
     <string name="login_signup_benefit">지금 가입하고 %1$s 받기</string>
     <string name="login_signup_benefit_value">%1$s 이프</string>
-    <string name="login_title">로그인</string>
 </resources>

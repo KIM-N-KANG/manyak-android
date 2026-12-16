@@ -9,7 +9,6 @@
     <string name="story_detail_description">주요 내용</string>
     <string name="story_detail_endings_info">엔딩 안내</string>
     <string name="story_detail_endings_info_tooltip">엔딩은 시작 상황마다 달라져요</string>
-    <string name="story_detail_genres">장르</string>
     <string name="story_detail_like">좋아요</string>
     <string name="story_detail_kind_mine">내가 만든 스토리</string>
     <string name="story_detail_kind_story">스토리</string>

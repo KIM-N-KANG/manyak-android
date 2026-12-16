@@ -15,7 +15,6 @@ data class GeneralStoryEditDto(
     val visibility: String,
     val thumbnailUrl: String? = null,
     val thumbnailObjectKey: String? = null,
-    val thumbnailModerationStatus: String = "APPROVED",
     val characters: List<GeneralCharacterResponseDto> = emptyList(),
     val submission: GeneralSubmissionMetadataDto? = null,
 )
@@ -33,7 +32,6 @@ data class GeneralCharacterImageResponseDto(
     val id: String? = null,
     val imageName: String,
     val imageUrl: String,
-    val moderationStatus: String = "APPROVED",
     val objectKey: String? = null,
 )
 

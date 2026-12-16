@@ -1,7 +1,6 @@
 package app.manyak.auth.data.session
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,10 +28,6 @@ class AndroidSessionClock
 
         private fun readBootCount(): Long? =
             runCatching {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-                    null
-                } else {
-                    Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT).toLong()
-                }
+                Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT).toLong()
             }.getOrNull()
     }

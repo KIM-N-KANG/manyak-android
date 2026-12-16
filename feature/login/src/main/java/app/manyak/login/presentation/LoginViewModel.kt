@@ -19,10 +19,6 @@ sealed interface LoginIntent {
     data class SignIn(
         val provider: AuthProvider,
     ) : LoginIntent
-
-    data object DismissError : LoginIntent
-
-    data object AcknowledgeNotice : LoginIntent
 }
 
 data class LoginUiState(
@@ -35,7 +31,7 @@ data class LoginUiState(
     val inProgress: AuthProvider? = null,
     val canSignIn: Boolean = false,
     val error: DomainError? = null,
-    /** 직전 세션이 끝난 이유. 사용자가 확인할 때까지 유지된다. */
+    /** 직전 세션이 끝난 이유. 다음 로그인 시도가 가입 대기나 완료에 닿을 때까지 유지된다. */
     val notice: SessionEndNotice? = null,
 )
 
@@ -91,8 +87,6 @@ class LoginViewModel
         override suspend fun handleIntent(intent: LoginIntent) {
             when (intent) {
                 is LoginIntent.SignIn -> startSignIn(intent.provider)
-                LoginIntent.DismissError -> dispatchEvent(LoginEvent.ErrorDismissed)
-                LoginIntent.AcknowledgeNotice -> sessionRepository.acknowledgeSessionEndNotice()
             }
         }
 

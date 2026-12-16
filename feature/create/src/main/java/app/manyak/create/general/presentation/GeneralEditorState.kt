@@ -32,7 +32,6 @@ data class GeneralEditorState(
     val savedForm: GeneralStoryForm? = null,
     val errors: List<GeneralFieldError> = emptyList(),
     val serverErrors: Map<GeneralFieldTarget, GeneralReviewMessage> = emptyMap(),
-    val generalIssues: List<String> = emptyList(),
     val generalNotices: List<GeneralReviewNotice> = emptyList(),
     val uploading: Set<GeneralFieldTarget> = emptySet(),
     val genres: List<String> = emptyList(),
@@ -152,10 +151,6 @@ sealed interface GeneralEditorEvent {
 
     data object LoadFailed : GeneralEditorEvent
 
-    data class State(
-        val value: GeneralEditorState,
-    ) : GeneralEditorEvent
-
     data class Form(
         val value: GeneralStoryForm,
         val errors: List<GeneralFieldError>,
@@ -175,7 +170,6 @@ sealed interface GeneralEditorEvent {
     data class Review(
         val submission: GeneralSubmission,
         val errors: Map<GeneralFieldTarget, GeneralReviewMessage>,
-        val issues: List<String>,
         val notices: List<GeneralReviewNotice> = emptyList(),
     ) : GeneralEditorEvent
 
@@ -237,7 +231,6 @@ internal fun reduceGeneralEditor(
                 loadFailed = false,
             )
         GeneralEditorEvent.LoadFailed -> state.copy(loading = false, loadFailed = true)
-        is GeneralEditorEvent.State -> event.value
         is GeneralEditorEvent.Form ->
             state.copy(
                 form = event.value,
@@ -256,7 +249,6 @@ internal fun reduceGeneralEditor(
                 submittedForm = event.form,
                 submitting = false,
                 serverErrors = emptyMap(),
-                generalIssues = emptyList(),
                 generalNotices = emptyList(),
             )
         is GeneralEditorEvent.Review ->
@@ -264,7 +256,6 @@ internal fun reduceGeneralEditor(
                 submission = event.submission,
                 submitting = false,
                 serverErrors = event.errors,
-                generalIssues = event.issues,
                 generalNotices = event.notices,
                 validationRequest = state.validationRequest + 1,
             )

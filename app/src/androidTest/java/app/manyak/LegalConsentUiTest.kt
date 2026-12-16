@@ -109,8 +109,6 @@ private class UiSession(
 
     override suspend fun withdraw(): DomainResult<Unit> = DomainResult.Success(Unit)
 
-    override suspend fun acknowledgeSessionEndNotice() = Unit
-
     override val pendingSignup = MutableStateFlow(signup)
 
     override suspend fun completeSignup(versions: Map<ConsentItem, String>): DomainResult<Unit> = error("not used")

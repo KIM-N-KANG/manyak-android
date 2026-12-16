@@ -7,7 +7,6 @@ package app.manyak.designsystem.mascot
 import androidx.compose.ui.geometry.Offset
 import app.manyak.designsystem.component.MASCOT_BOTTOM
 import app.manyak.designsystem.component.MASCOT_CENTER
-import app.manyak.designsystem.component.MASCOT_CENTER_TO_FEET_RATIO
 import app.manyak.designsystem.component.MASCOT_VIEWPORT
 import kotlin.math.PI
 import kotlin.math.abs
@@ -192,24 +191,6 @@ fun leap(
         scaleY = 1f + stretch,
         rotation = spins * 360f * smooth(f),
         look = Offset(sign(to.x - from.x) * 0.8f, sign(velocity.y) * 0.6f),
-    )
-}
-
-/**
- * 몸 가운데를 축으로 도는 마스코트를 발을 축으로 돈 것처럼 보이게 놓는다. 몸 가운데는 발에서 [size] 의
- * 일정 비율만큼 위에 있어, 돈 만큼 발이 밀려나는 거리를 미리 되돌린다.
- */
-fun pinnedAtFeet(
-    feet: Offset,
-    rotation: Float,
-    size: Float,
-): MascotPose {
-    val radians = Math.toRadians(rotation.toDouble()).toFloat()
-    val toCenter = size * MASCOT_CENTER_TO_FEET_RATIO
-    return MascotPose(
-        x = feet.x + toCenter * sin(radians),
-        y = feet.y + toCenter * (1f - cos(radians)),
-        rotation = rotation,
     )
 }
 

@@ -71,7 +71,7 @@ class AccountLinkRepositoryImpl
         private suspend fun requestIdToken(provider: AuthProvider): DomainResult<String> =
             providers[provider]
                 ?.requestFreshIdToken()
-                ?: DomainResult.Failure(DomainError.ProviderFailed(provider, "no-adapter"))
+                ?: DomainResult.Failure(DomainError.ProviderFailed(provider))
     }
 
 /**

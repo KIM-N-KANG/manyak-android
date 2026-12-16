@@ -88,6 +88,4 @@ private class FakeSessionRepository : SessionRepository {
         withdrawGate?.await()
         return DomainResult.Failure(DomainError.Network)
     }
-
-    override suspend fun acknowledgeSessionEndNotice() = Unit
 }

@@ -13,8 +13,4 @@ class ProcessAnchorState {
     fun markVerified() {
         isAnchorVerifiedInThisProcess = true
     }
-
-    fun reset() {
-        isAnchorVerifiedInThisProcess = false
-    }
 }

@@ -2,7 +2,7 @@ package app.manyak.common.domain.error
 
 /**
  * 상위 계층은 예외가 아니라 이 타입으로 결과를 받는다. 예외를 오류 타입으로 바꾸는 지점은
- * `:core:data` 한 곳이다.
+ * `:core:network`의 `apiCall`이다.
  */
 sealed interface DomainResult<out T> {
     data class Success<out T>(

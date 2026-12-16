@@ -40,7 +40,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/architecture-dark.png">
-  <img src="docs/readme/architecture.png" alt="마냑 Android 아키텍처: Presentation 계층의 Jetpack Compose 화면이 ViewModel에 Intent를 보내고 State를 받는다. ViewModel은 Domain 계층의 Repository 인터페이스를 부르고, Data 계층의 Repository 구현이 이를 구현해 Retrofit으로 OCI의 마냑 API를, Room과 DataStore로 로컬 저장소를 쓴다. 아래는 :app이 :feature 모듈 12개에, :feature가 :core 모듈에 의존하는 Gradle 모듈 구성이다." width="100%">
+  <img src="docs/readme/architecture.png" alt="마냑 Android 아키텍처: Presentation 계층의 Jetpack Compose 화면이 ViewModel에 Intent를 보내고 State를 받는다. ViewModel은 Domain 계층의 Repository 인터페이스를 부르고, Data 계층의 Repository 구현이 이를 구현해 Retrofit으로 OCI의 마냑 API를, Room과 DataStore로 로컬 저장소를 쓴다. 아래는 :app이 :feature 모듈들에, :feature가 :core 모듈에 의존하는 Gradle 모듈 구성이다." width="100%">
 </picture>
 
 <!-- ④ 기술 스택: 분류별 배지 표 -->
@@ -82,8 +82,8 @@ manyak-android/
 │   ├── analytics/            # 이벤트 계약, Amplitude, Crashlytics, Install Referrer
 │   ├── report/               # 스토리 신고
 │   └── testing/              # 테스트 규칙과 공용 Fake
-├── feature/                  # 기능 모듈 12개. 기능끼리는 서로 의존하지 않음
-│   └── home/ chat/ create/ story/ studio/ credit/ my/ login/ notification/ notice/ onboarding/ legal/
+├── feature/                  # 기능 모듈(등록 목록은 settings.gradle.kts). 기능끼리는 서로 의존하지 않음
+│   └── home/ chat/ create/ story/ studio/ credit/ my/ login/ notification/ notice/ onboarding/ legal/ update/
 ├── build-logic/              # Convention Plugin과 모듈 아키텍처 검사
 ├── config/detekt/            # detekt 설정
 ├── .agents/skills/           # 코딩 에이전트 스킬 원본

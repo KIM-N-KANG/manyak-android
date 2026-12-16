@@ -42,7 +42,7 @@
 | 셸 | `ManyakBrandHeader`, `ManyakSectionHeader`, `ManyakDetailHeader`, `ManyakNavigationBar`, `ManyakNavigationItem`, `ManyakPullToRefreshBox`, `SystemBarIconRequests`, `BusinessInfoFooter`(홈과 마이 하단 사업자 정보) |
 | 스토리 표시 | `StoryCover`, `StoryCoverBadge`, `StoryThumbnail`, `StoryBadgeScale`, `StoryGenreBadge`, `StoryGenreBadges`, `MetaChip`, `Modifier.coverBackdrop`, `CharacterImage`, `FullscreenImageViewer` |
 | 상태와 목록 | `ManyakProgressIndicator`, `rememberDelayedProgressVisibility`, `SkeletonPlaceholder`, `SkeletonSizedBy`, `SkeletonTextLine`, `SkeletonTextLines`, `LoadFailedContent`, `LoadMoreFooter`, `ScrollEdgeFade`, `LazyListLayoutInfo.remainingForwardScrollPx`, `CyclingPhrases`, `rememberTextShimmerBrush` |
-| 배치와 모션 | `withScreenMargins`, `withRowListMargins`, `RowRevealTransition`, `Modifier.swipeBetweenTabs` |
+| 배치와 모션 | `withRowListMargins`, `RowRevealTransition`, `Modifier.swipeBetweenTabs` |
 | 그림 | `ManyakLogo`, `DrawScope.drawManyakMascot` |
 
 ## 색
@@ -171,7 +171,7 @@
 
 ### 화면 구성
 
-- 화면 좌우는 `spacing.gutter`, 스크롤 영역 하단은 `spacing.screenBottom`입니다. 셸이 넘긴 콘텐츠 여백에 이 값을 더할 때는 `withScreenMargins`를 씁니다.
+- 화면 좌우는 `spacing.gutter`, 스크롤 영역 하단은 `spacing.screenBottom`입니다. 두 값은 화면에서 `padding`이나 `contentPadding`에 직접 더합니다.
 - **하단 탭 셸을 두르는 목록은 `spacing.screenBottom` 대신 그 목록의 리듬에 맞춥니다**(`withRowListMargins`). 홈과 제작 그리드는 행 사이 간격과 같은 `spacing.gutter`, 채팅 목록은 카드의 세로 여백과 같은 `spacing.compact`입니다. 늘 떠 있는 탭 바가 이미 끝을 알리기 때문입니다. 셸이 없는 전체 화면(채팅방, 제작 퍼널)은 `spacing.screenBottom`을 그대로 씁니다.
 - **셸 밖 화면과 시트의 스크롤 영역은 아래 끝에 페이드를 둡니다**(`ScrollEdgeFade(state)`). 스크롤 상태를 받는 형태는 아래에 더 볼 내용이 있을 때만 보이고, 끝에 다가가는 마지막 96dp 동안 옅어져 끝에서는 사라집니다. 내용이 한 화면에 들어오면 그리지 않습니다. 웹의 하단 스크롤 페이드와 같은 자리에 둡니다. 하단 탭 셸을 두르는 탭 첫 화면에는 두지 않고, 고정 버튼이 늘 겹치는 자리(제작 퍼널, 채팅 입력창, 스토리 상세 CTA)는 상태 없이 늘 떠 있는 형태를 씁니다. 바탕이 `colors.surface`가 아니면 그 바탕색을 넘깁니다.
 - 섹션 사이는 `spacing.section`, 성격이 다른 큰 구획 사이는 `spacing.block`입니다.

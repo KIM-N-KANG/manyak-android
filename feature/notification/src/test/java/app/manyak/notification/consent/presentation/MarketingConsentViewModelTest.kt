@@ -236,8 +236,6 @@ class MarketingConsentViewModelTest {
         override suspend fun signOut() = Unit
 
         override suspend fun withdraw(): DomainResult<Unit> = error("unused")
-
-        override suspend fun acknowledgeSessionEndNotice() = Unit
     }
 
     private companion object {

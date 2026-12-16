@@ -147,9 +147,6 @@ private fun spiralPath(
 const val MASCOT_WIDTH_RATIO = (55.8f - 8.2f) / 64f
 const val MASCOT_HEIGHT_RATIO = (59.8f - 4.2f) / 64f
 
-/** 회전축(몸 가운데)이 발에서 위로 떨어진 거리. 발을 축으로 돌린 것처럼 보정할 때 쓴다. */
-const val MASCOT_CENTER_TO_FEET_RATIO = (59.8f - 32f) / 64f
-
 private val MascotBody: Path by lazy {
     PathParser()
         .parsePathString("M30,44H24A12,12 0 0 1 12,32V20A12,12 0 0 1 24,8H40A12,12 0 0 1 52,20V44C52,51 50,56 44,56H16")

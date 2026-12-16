@@ -4,7 +4,6 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import android.util.Base64
 import java.security.KeyStore
 import javax.crypto.AEADBadTagException
@@ -65,10 +64,7 @@ class KeystoreCipher
 
         private fun createKey(): SecretKey =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                runCatching { generateKey(strongBox = true) }
-                    .recoverCatching { cause ->
-                        if (cause is StrongBoxUnavailableException) generateKey(strongBox = false) else throw cause
-                    }.getOrElse { generateKey(strongBox = false) }
+                runCatching { generateKey(strongBox = true) }.getOrElse { generateKey(strongBox = false) }
             } else {
                 generateKey(strongBox = false)
             }

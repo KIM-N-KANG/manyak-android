@@ -3,8 +3,9 @@ package app.manyak.common.domain.error
 import app.manyak.common.entity.auth.AuthProvider
 
 /**
- * 계층을 지나는 오류의 타입. 문구를 모른다 — 사용자에게 보일 문자열로 바꾸는 것은 `:core:ui`의 몫이고,
- * 무엇을 보여 줄지 결정하는 것은 화면의 ViewModel 이다.
+ * 계층을 지나는 오류의 타입. 문구를 모른다. 사용자에게 보일 문자열로 바꾸는 것은 `:core:common`의
+ * [app.manyak.common.presentation.error.messageResOrNull] 몫이고, 무엇을 보여 줄지 결정하는 것은 화면의
+ * ViewModel 이다.
  */
 sealed interface DomainError {
     /** 연결 실패·타임아웃. 세션을 끝내지 않는다. */
@@ -32,7 +33,6 @@ sealed interface DomainError {
     /** 제공자 인증이 실패했다. */
     data class ProviderFailed(
         val provider: AuthProvider,
-        val diagnostic: String?,
     ) : DomainError
 
     /** 빌드에 제공자 키가 주입되지 않았다. 빈 키로 SDK 를 호출하지 않기 위해 시작 전에 걸러낸다. */

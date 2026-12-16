@@ -21,7 +21,6 @@ internal fun GeneralSubmissionDto.toEditor(): GeneralStoryEditor =
         content = payload.toContent(),
         submission = GeneralSubmissionMetadataDto(submissionId, status, issues, errorCode, imageErrors).toDomain(),
         storyId = storyId,
-        kind = kind,
     )
 
 private fun GeneralStoryEditDto.toContent(): GeneralStoryContent =
@@ -75,7 +74,6 @@ private fun GeneralSubmissionMetadataDto.toDomain(): GeneralSubmission =
     GeneralSubmission(
         id = submissionId,
         status = status,
-        issues = issues.map { GeneralModerationIssue(it.path, it.type, it.rule, it.reason) },
-        errorCode = errorCode,
+        issues = issues.map { GeneralModerationIssue(it.path, it.reason) },
         imageErrors = imageErrors.map { GeneralImageError(it.path, it.errorCode) },
     )

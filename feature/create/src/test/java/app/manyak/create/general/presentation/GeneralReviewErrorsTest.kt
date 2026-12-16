@@ -46,5 +46,5 @@ class GeneralReviewErrorsTest {
     private fun issue(
         path: String,
         reason: String,
-    ) = GeneralModerationIssue(path, "text", "rule", reason)
+    ) = GeneralModerationIssue(path, reason)
 }

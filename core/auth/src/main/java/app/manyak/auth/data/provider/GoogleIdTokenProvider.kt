@@ -57,7 +57,7 @@ class GoogleIdTokenProvider
             }
             val activity =
                 activityProvider.currentActivity()
-                    ?: return DomainResult.Failure(DomainError.ProviderFailed(provider, "no-activity"))
+                    ?: return DomainResult.Failure(DomainError.ProviderFailed(provider))
 
             val option =
                 GetSignInWithGoogleOption
@@ -71,8 +71,8 @@ class GoogleIdTokenProvider
             } catch (_: GetCredentialCancellationException) {
                 // 사용자가 스스로 닫았다. 실패 안내를 띄우지 않는다.
                 DomainResult.Failure(DomainError.ProviderCancelled)
-            } catch (cause: GetCredentialException) {
-                DomainResult.Failure(DomainError.ProviderFailed(provider, cause::class.simpleName))
+            } catch (_: GetCredentialException) {
+                DomainResult.Failure(DomainError.ProviderFailed(provider))
             }
         }
 
@@ -88,7 +88,7 @@ class GoogleIdTokenProvider
 
         private fun extractIdToken(credential: Credential): DomainResult<String> {
             if (credential !is CustomCredential || credential.type !in GOOGLE_ID_TOKEN_TYPES) {
-                return DomainResult.Failure(DomainError.ProviderFailed(provider, "unexpected-credential"))
+                return DomainResult.Failure(DomainError.ProviderFailed(provider))
             }
             return DomainResult.Success(GoogleIdTokenCredential.createFrom(credential.data).idToken)
         }
