@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,9 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.analytics.presentation.LocalAnalytics
 import app.manyak.common.entity.credit.CreditTransaction
@@ -51,10 +48,12 @@ import app.manyak.common.entity.credit.CreditTransactionReason
 import app.manyak.common.entity.credit.CreditTransactionType
 import app.manyak.common.presentation.credit.CreditHistoryUiState
 import app.manyak.common.presentation.credit.amountText
+import app.manyak.common.presentation.credit.attendanceMessage
 import app.manyak.common.presentation.credit.dateLine
 import app.manyak.common.presentation.credit.isEarned
 import app.manyak.common.presentation.credit.reasonLabel
 import app.manyak.common.presentation.credit.subtitle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.core.navigation.CreditChargeInitialTab
 import app.manyak.credit.R
 import app.manyak.designsystem.component.LoadMoreWhenListEnds
@@ -89,12 +88,7 @@ fun CreditChargeScreen(
     viewModel: CreditChargeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    // 보상 금액은 효과가 도착할 때 정해져 서식만 나중에 채운다.
-    val attendanceClaimed = stringResource(R.string.credit_attendance_claimed)
-    val attendanceAlready = stringResource(R.string.credit_attendance_already)
-    val attendanceFailed = stringResource(R.string.credit_attendance_failed)
     val refreshFailed = stringResource(CommonR.string.story_refresh_failed)
     val purchaseCredited = stringResource(R.string.credit_purchase_credited)
     val purchaseCreditedUnknown = stringResource(R.string.credit_purchase_credited_unknown_amount)
@@ -103,26 +97,20 @@ fun CreditChargeScreen(
     val purchaseRejected = stringResource(R.string.credit_purchase_rejected)
     val purchaseFailed = stringResource(R.string.credit_purchase_failed)
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                val message =
-                    when (effect) {
-                        CreditChargeEffect.ShowRefreshFailed -> refreshFailed
-                        is CreditChargeEffect.AttendanceRewarded -> attendanceClaimed.format(effect.amount)
-                        CreditChargeEffect.AttendanceAlreadyDone -> attendanceAlready
-                        CreditChargeEffect.AttendanceFailed -> attendanceFailed
-                        is CreditChargeEffect.PurchaseCredited ->
-                            effect.totalCredits?.let { purchaseCredited.format(NumberFormat.getInstance().format(it)) }
-                                ?: purchaseCreditedUnknown
-                        CreditChargeEffect.PurchaseConfirming -> purchaseConfirming
-                        CreditChargeEffect.PurchasePending -> purchasePending
-                        CreditChargeEffect.PurchaseRejected -> purchaseRejected
-                        CreditChargeEffect.PurchaseFailed -> purchaseFailed
-                    }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        val message =
+            when (effect) {
+                CreditChargeEffect.ShowRefreshFailed -> refreshFailed
+                is CreditChargeEffect.Attendance -> context.attendanceMessage(effect.outcome)
+                is CreditChargeEffect.PurchaseCredited ->
+                    effect.totalCredits?.let { purchaseCredited.format(NumberFormat.getInstance().format(it)) }
+                        ?: purchaseCreditedUnknown
+                CreditChargeEffect.PurchaseConfirming -> purchaseConfirming
+                CreditChargeEffect.PurchasePending -> purchasePending
+                CreditChargeEffect.PurchaseRejected -> purchaseRejected
+                CreditChargeEffect.PurchaseFailed -> purchaseFailed
             }
-        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     // 이프는 채팅·제작에서 줄어들고 여기서 출석으로 늘어난다. 화면이 보일 때마다 잔액을 맞춘다.

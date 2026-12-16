@@ -43,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.create.entity.StorylineRating
 import app.manyak.create.presentation.component.CreateFunnelHeader
 import app.manyak.create.presentation.component.CreateStepIndicator
@@ -110,29 +111,25 @@ fun CreateStorylineScreen(
         }
     }
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    is CreateStorylineEffect.NavigateToAdditionalInfo ->
-                        currentOnOpenAdditionalInfoStep(effect.storylineIndex)
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            is CreateStorylineEffect.NavigateToAdditionalInfo ->
+                currentOnOpenAdditionalInfoStep(effect.storylineIndex)
 
-                    CreateStorylineEffect.ShowRatingSyncFailed ->
-                        Toast
-                            .makeText(context, CreateR.string.create_storyline_rating_sync_failed, Toast.LENGTH_SHORT)
-                            .show()
+            CreateStorylineEffect.ShowRatingSyncFailed ->
+                Toast
+                    .makeText(context, CreateR.string.create_storyline_rating_sync_failed, Toast.LENGTH_SHORT)
+                    .show()
 
-                    is CreateStorylineEffect.ExitFunnel -> currentOnLeaveFunnel()
+            is CreateStorylineEffect.ExitFunnel -> currentOnLeaveFunnel()
 
-                    is CreateStorylineEffect.RestartAtKeyword -> {
-                        if (effect.notFound) {
-                            Toast
-                                .makeText(context, CreateR.string.general_editor_draft_not_found, Toast.LENGTH_SHORT)
-                                .show()
-                        }
-                        currentOnRestartAtKeyword()
-                    }
+            is CreateStorylineEffect.RestartAtKeyword -> {
+                if (effect.notFound) {
+                    Toast
+                        .makeText(context, CreateR.string.general_editor_draft_not_found, Toast.LENGTH_SHORT)
+                        .show()
                 }
+                currentOnRestartAtKeyword()
             }
         }
     }

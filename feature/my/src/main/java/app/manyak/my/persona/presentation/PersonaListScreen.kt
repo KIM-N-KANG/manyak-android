@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +37,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.common.entity.persona.Persona
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakAddButton
 import app.manyak.designsystem.component.ManyakDestructiveDialog
@@ -75,31 +72,26 @@ fun PersonaListScreen(
     viewModel: PersonaListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnOpenCreate by rememberUpdatedState(onOpenCreate)
     val currentOnOpenEdit by rememberUpdatedState(onOpenEdit)
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                val message =
-                    when (effect) {
-                        PersonaListEffect.NavigateToCreate -> {
-                            currentOnOpenCreate()
-                            null
-                        }
-                        is PersonaListEffect.NavigateToEdit -> {
-                            currentOnOpenEdit(effect.personaId)
-                            null
-                        }
-                        PersonaListEffect.ShowLimitReached -> CommonR.string.persona_limit_reached
-                        PersonaListEffect.ShowDeleted -> MyR.string.persona_deleted
-                        PersonaListEffect.ShowDeleteFailed -> MyR.string.persona_delete_failed
-                    }
-                message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        val message =
+            when (effect) {
+                PersonaListEffect.NavigateToCreate -> {
+                    currentOnOpenCreate()
+                    null
+                }
+                is PersonaListEffect.NavigateToEdit -> {
+                    currentOnOpenEdit(effect.personaId)
+                    null
+                }
+                PersonaListEffect.ShowLimitReached -> CommonR.string.persona_limit_reached
+                PersonaListEffect.ShowDeleted -> MyR.string.persona_deleted
+                PersonaListEffect.ShowDeleteFailed -> MyR.string.persona_delete_failed
             }
-        }
+        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
     Column(

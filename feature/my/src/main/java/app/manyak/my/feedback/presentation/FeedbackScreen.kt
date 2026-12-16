@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,10 +26,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.FocusScrollMargin
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakInputCounter
@@ -53,20 +50,15 @@ fun FeedbackScreen(
     viewModel: FeedbackViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                val message =
-                    when (effect) {
-                        FeedbackEffect.Submitted -> MyR.string.feedback_submitted
-                        FeedbackEffect.SubmitFailed -> MyR.string.feedback_submit_failed
-                    }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        val message =
+            when (effect) {
+                FeedbackEffect.Submitted -> MyR.string.feedback_submitted
+                FeedbackEffect.SubmitFailed -> MyR.string.feedback_submit_failed
             }
-        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     FocusScrollMargin {

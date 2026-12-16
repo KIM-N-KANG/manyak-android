@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -33,12 +32,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.common.presentation.credit.LocalCreditPolicy
 import app.manyak.common.presentation.credit.creditAmountText
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.ManyakBottomSheet
 import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.component.ManyakTextButton
@@ -59,7 +56,6 @@ fun InviteOnboardingSheet(
     viewModel: InviteOnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
     // 토스트는 그 순간 문자열이 필요해 자리표시·쉬머를 둘 수 없다. 늦게 도착한 수치도 읽도록
@@ -78,21 +74,17 @@ fun InviteOnboardingSheet(
         } ?: stringResource(MyR.string.invite_onboarding_redeemed_close_failed_without_amount),
     )
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    is InviteOnboardingEffect.Redeemed ->
-                        Toast
-                            .makeText(
-                                context,
-                                if (effect.closeFailed) closeFailedMessage else redeemedMessage,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                    InviteOnboardingEffect.DismissFailed ->
-                        Toast.makeText(context, MyR.string.invite_onboarding_close_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            is InviteOnboardingEffect.Redeemed ->
+                Toast
+                    .makeText(
+                        context,
+                        if (effect.closeFailed) closeFailedMessage else redeemedMessage,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+            InviteOnboardingEffect.DismissFailed ->
+                Toast.makeText(context, MyR.string.invite_onboarding_close_failed, Toast.LENGTH_SHORT).show()
         }
     }
 

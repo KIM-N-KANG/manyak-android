@@ -5,10 +5,12 @@ import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.domain.user.UserProfileRepository
+import app.manyak.common.presentation.credit.AttendanceOutcome
 import app.manyak.common.presentation.credit.CreditHistoryChange
 import app.manyak.common.presentation.credit.CreditHistoryController
 import app.manyak.common.presentation.credit.CreditHistoryUiState
 import app.manyak.common.presentation.credit.reduceCreditHistory
+import app.manyak.common.presentation.credit.toAttendanceOutcome
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.credit.domain.CreditPurchaseRepository
 import app.manyak.credit.domain.CreditRepository
@@ -117,13 +119,9 @@ sealed interface CreditChargeEffect {
     /** 새로고침 실패. 보고 있던 목록은 그대로 두고 토스트로만 알린다. */
     data object ShowRefreshFailed : CreditChargeEffect
 
-    data class AttendanceRewarded(
-        val amount: Long,
+    data class Attendance(
+        val outcome: AttendanceOutcome,
     ) : CreditChargeEffect
-
-    data object AttendanceAlreadyDone : CreditChargeEffect
-
-    data object AttendanceFailed : CreditChargeEffect
 
     /** 적립 성공. 상품을 찾지 못하면 [totalCredits]는 null이다. */
     data class PurchaseCredited(
@@ -294,19 +292,12 @@ class CreditChargeViewModel
             attendanceJob =
                 viewModelScope.launch {
                     dispatchEvent(CreditChargeEvent.AttendanceStarted)
-                    when (val result = creditRepository.claimAttendance()) {
-                        is DomainResult.Success -> {
-                            if (result.value.rewarded) {
-                                dispatchEffect(CreditChargeEffect.AttendanceRewarded(result.value.amount ?: 0))
-                            } else {
-                                dispatchEffect(CreditChargeEffect.AttendanceAlreadyDone)
-                            }
-                            // 방금 읽었더라도 지급 결과는 반드시 반영해야 하므로 간격을 보지 않는다.
-                            lastRefreshMark = TimeSource.Monotonic.markNow()
-                            refreshProfileInOrder()
-                        }
-
-                        is DomainResult.Failure -> dispatchEffect(CreditChargeEffect.AttendanceFailed)
+                    val outcome = creditRepository.claimAttendance().toAttendanceOutcome()
+                    dispatchEffect(CreditChargeEffect.Attendance(outcome))
+                    if (outcome != AttendanceOutcome.Failed) {
+                        // 방금 읽었더라도 지급 결과는 반드시 반영해야 하므로 간격을 보지 않는다.
+                        lastRefreshMark = TimeSource.Monotonic.markNow()
+                        refreshProfileInOrder()
                     }
                     dispatchEvent(CreditChargeEvent.AttendanceFinished)
                 }

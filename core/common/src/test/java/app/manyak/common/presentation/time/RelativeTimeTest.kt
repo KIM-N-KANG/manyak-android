@@ -1,14 +1,15 @@
-package app.manyak.chat.list.presentation
+package app.manyak.common.presentation.time
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
 /**
- * 웹 `formatRelativeDate` 와 같은 여섯 경계를 고정한다. 계단이 갈리면 같은 채팅의 마지막 활동이
- * 두 클라이언트에서 다른 시각으로 읽힌다.
+ * 웹 `formatRelativeDate` 와 같은 여섯 경계를 고정한다. 계단이 갈리면 같은 항목의 시각이 두
+ * 클라이언트에서 다르게 읽힌다.
  */
 class RelativeTimeTest {
     private val seoul: TimeZone = TimeZone.getTimeZone("Asia/Seoul")
@@ -39,7 +40,7 @@ class RelativeTimeTest {
 
     @Test
     fun `12시간을 넘겨도 같은 날이면 오늘이다`() {
-        // 오전에 진행한 채팅을 밤에 보는 자리 — 시간 경계를 지났지만 달력은 그대로다.
+        // 오전의 항목을 밤에 보는 자리. 시간 경계를 지났지만 달력은 그대로다.
         val now = at(2026, 8, 28, 23, 0)
 
         assertEquals(RelativeTime.Today, relativeTimeOf(at(2026, 8, 28, 11, 0), now, seoul))
@@ -74,6 +75,32 @@ class RelativeTimeTest {
         assertEquals(
             RelativeTime.AbsoluteDate("2026-08-21"),
             relativeTimeOf(utcLateNight, at(2026, 8, 28, 12, 0), seoul),
+        )
+    }
+
+    @Test
+    fun `일광 절약 시간 전환과 연도 경계에서도 달력 날짜 차이를 쓴다`() {
+        fun time(
+            at: String,
+            now: String,
+            zone: String,
+        ) = relativeTimeOf(
+            Instant.parse(at).toEpochMilli(),
+            Instant.parse(now).toEpochMilli(),
+            TimeZone.getTimeZone(zone),
+        )
+
+        assertEquals(
+            RelativeTime.Yesterday,
+            time("2026-03-08T05:30:00Z", "2026-03-09T04:15:00Z", "America/New_York"),
+        )
+        assertEquals(
+            RelativeTime.Yesterday,
+            time("2026-11-01T04:30:00Z", "2026-11-02T05:15:00Z", "America/New_York"),
+        )
+        assertEquals(
+            RelativeTime.Yesterday,
+            time("2025-12-31T01:00:00Z", "2026-01-01T01:00:00Z", "Asia/Seoul"),
         )
     }
 

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +38,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.create.entity.StoryTagCategory
 import app.manyak.create.presentation.component.CreateFunnelHeader
 import app.manyak.create.presentation.component.CreateStepIndicator
@@ -88,7 +85,6 @@ fun CreateKeywordScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnOpenStorylineStep by rememberUpdatedState(onOpenStorylineStep)
     val currentOnLeaveFunnel by rememberUpdatedState(onLeaveFunnel)
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
     // 시스템 뒤로가기도 헤더 닫기와 같은 이탈 처리를 거친다.
@@ -96,23 +92,19 @@ fun CreateKeywordScreen(
 
     SaveDraftWhenBackgrounded { viewModel.onIntent(CreateKeywordIntent.SaveDraftInBackground) }
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    CreateKeywordEffect.NavigateToStoryline -> currentOnOpenStorylineStep()
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            CreateKeywordEffect.NavigateToStoryline -> currentOnOpenStorylineStep()
 
-                    is CreateKeywordEffect.ExitFunnel -> currentOnLeaveFunnel()
+            is CreateKeywordEffect.ExitFunnel -> currentOnLeaveFunnel()
 
-                    is CreateKeywordEffect.ShowDraftMessage ->
-                        Toast.makeText(context, effect.message.resource(), Toast.LENGTH_SHORT).show()
+            is CreateKeywordEffect.ShowDraftMessage ->
+                Toast.makeText(context, effect.message.resource(), Toast.LENGTH_SHORT).show()
 
-                    CreateKeywordEffect.ShowDraftNotFound ->
-                        Toast
-                            .makeText(context, CreateR.string.general_editor_draft_not_found, Toast.LENGTH_SHORT)
-                            .show()
-                }
-            }
+            CreateKeywordEffect.ShowDraftNotFound ->
+                Toast
+                    .makeText(context, CreateR.string.general_editor_draft_not_found, Toast.LENGTH_SHORT)
+                    .show()
         }
     }
 

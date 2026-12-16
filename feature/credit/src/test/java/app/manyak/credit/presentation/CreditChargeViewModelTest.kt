@@ -11,6 +11,7 @@ import app.manyak.common.entity.credit.CreditTransactionReason
 import app.manyak.common.entity.credit.CreditTransactionType
 import app.manyak.common.entity.user.AccountStatus
 import app.manyak.common.entity.user.UserProfile
+import app.manyak.common.presentation.credit.AttendanceOutcome
 import app.manyak.credit.FakeCreditPurchaseRepository
 import app.manyak.credit.FakePurchaseCrediting
 import app.manyak.credit.FakeStoreBilling
@@ -58,6 +59,30 @@ class CreditChargeViewModelTest {
 
             assertEquals(0, fixture.profileRepository.refreshCount)
             assertFalse(fixture.viewModel.uiState.value.isClaimingAttendance)
+        }
+
+    @Test
+    fun `출석 결과를 한 번씩 알린다`() =
+        runTest {
+            val cases =
+                listOf(
+                    DomainResult.Success(AttendanceResult(rewarded = true, amount = 700)) to
+                        CreditChargeEffect.Attendance(AttendanceOutcome.Rewarded(700)),
+                    DomainResult.Success(AttendanceResult(rewarded = true, amount = null)) to
+                        CreditChargeEffect.Attendance(AttendanceOutcome.Rewarded(0)),
+                    DomainResult.Success(AttendanceResult(rewarded = false, amount = null)) to
+                        CreditChargeEffect.Attendance(AttendanceOutcome.AlreadyDone),
+                    DomainResult.Failure(DomainError.Unknown) to
+                        CreditChargeEffect.Attendance(AttendanceOutcome.Failed),
+                )
+            cases.forEach { (attendance, expected) ->
+                val fixture = fixture(attendance = attendance)
+
+                fixture.viewModel.onIntent(CreditChargeIntent.ClaimAttendance)
+                advanceUntilIdle()
+
+                assertEquals(expected, fixture.viewModel.uiEffect.first())
+            }
         }
 
     @Test

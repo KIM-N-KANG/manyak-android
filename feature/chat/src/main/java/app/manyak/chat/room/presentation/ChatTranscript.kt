@@ -49,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import app.manyak.chat.list.presentation.label
 import app.manyak.chat.room.presentation.message.ChatAiOutput
 import app.manyak.chat.room.presentation.suggestion.ChatSuggestionArea
 import app.manyak.chat.room.presentation.suggestion.ChatSuggestions

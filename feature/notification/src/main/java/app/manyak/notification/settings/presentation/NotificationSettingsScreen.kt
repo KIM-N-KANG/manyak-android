@@ -46,11 +46,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.presentation.error.messageResOrNull
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakIconButton
@@ -77,20 +76,15 @@ fun NotificationSettingsScreen(
     viewModel: NotificationSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) { viewModel.onIntent(NotificationSettingsIntent.Load) }
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    NotificationSettingsEffect.SaveFailed -> {
-                        val messageRes = NotificationR.string.notification_settings_save_failed
-                        Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
-                    }
-                }
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            NotificationSettingsEffect.SaveFailed -> {
+                val messageRes = NotificationR.string.notification_settings_save_failed
+                Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
             }
         }
     }

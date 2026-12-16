@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -12,14 +11,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.chat.presentation.chatShareMessage
 import app.manyak.chat.presentation.chatShareSubject
-import app.manyak.common.presentation.credit.AttendanceOutcome
+import app.manyak.common.presentation.credit.attendanceMessage
+import app.manyak.common.presentation.mvi.CollectUiEffects
 import app.manyak.common.presentation.share.shareText
 import app.manyak.chat.R as ChatR
-import app.manyak.designsystem.R as DesignsystemR
 import app.manyak.report.R as ReportR
 
 /**
@@ -39,7 +36,6 @@ internal fun ChatRoomEffects(
     onCloseMenu: () -> Unit,
     onCloseDeleteDialog: () -> Unit,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentStoryTitle by rememberUpdatedState(storyTitle)
     val currentOnDeleted by rememberUpdatedState(onDeleted)
@@ -50,37 +46,33 @@ internal fun ChatRoomEffects(
     // 채팅방의 토스트는 한 자리에서 띄운다 — 앞 문구가 남아 있으면 지우고 새 문구만 보인다.
     val toast = remember { ReplacingToast(context) }
 
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.uiEffect.collect { effect ->
-                when (effect) {
-                    ChatRoomEffect.ChatDeleted -> {
-                        currentOnCloseDeleteDialog()
-                        currentOnDeleted()
-                    }
-
-                    ChatRoomEffect.ShowDeleteFailed -> currentOnCloseDeleteDialog()
-
-                    ChatRoomEffect.OpenCreditCharge -> currentOnOpenCreditCharge()
-
-                    is ChatRoomEffect.NavigateToChat -> {
-                        currentOnCloseMenu()
-                        currentOnReplaceChat(effect.chatId)
-                    }
-
-                    is ChatRoomEffect.ShareLink -> {
-                        currentOnCloseMenu()
-                        context.shareText(
-                            subject = context.chatShareSubject(currentStoryTitle),
-                            message = context.chatShareMessage(currentStoryTitle, effect.turnCount, effect.url),
-                        )
-                    }
-
-                    else -> Unit
-                }
-                effect.toastText(context)?.let(toast::show)
+    CollectUiEffects(viewModel.uiEffect) { effect ->
+        when (effect) {
+            ChatRoomEffect.ChatDeleted -> {
+                currentOnCloseDeleteDialog()
+                currentOnDeleted()
             }
+
+            ChatRoomEffect.ShowDeleteFailed -> currentOnCloseDeleteDialog()
+
+            ChatRoomEffect.OpenCreditCharge -> currentOnOpenCreditCharge()
+
+            is ChatRoomEffect.NavigateToChat -> {
+                currentOnCloseMenu()
+                currentOnReplaceChat(effect.chatId)
+            }
+
+            is ChatRoomEffect.ShareLink -> {
+                currentOnCloseMenu()
+                context.shareText(
+                    subject = context.chatShareSubject(currentStoryTitle),
+                    message = context.chatShareMessage(currentStoryTitle, effect.turnCount, effect.url),
+                )
+            }
+
+            else -> Unit
         }
+        effect.toastText(context)?.let(toast::show)
     }
 }
 
@@ -108,7 +100,7 @@ internal fun ChatRoomForegroundEffects(viewModel: ChatRoomViewModel) {
 private fun ChatRoomEffect.toastText(context: Context): String? =
     when (this) {
         is ChatRoomEffect.ShowStreamFailure -> message ?: context.getString(ChatR.string.chat_room_stream_error)
-        is ChatRoomEffect.ShowAttendanceOutcome -> context.attendanceOutcomeText(outcome)
+        is ChatRoomEffect.ShowAttendanceOutcome -> context.attendanceMessage(outcome)
         else -> fixedToastRes()?.let(context::getString)
     }
 
@@ -127,15 +119,4 @@ private fun ChatRoomEffect.fixedToastRes(): Int? =
         ChatRoomEffect.ShowLongResponseChangeFailed -> ChatR.string.chat_response_long_change_failed
         ChatRoomEffect.ShowComposerLocked -> ChatR.string.chat_composer_locked_streaming
         else -> null
-    }
-
-private fun Context.attendanceOutcomeText(outcome: AttendanceOutcome): String =
-    when (outcome) {
-        is AttendanceOutcome.Rewarded ->
-            getString(
-                DesignsystemR.string.credit_shortage_attendance_rewarded,
-                outcome.amount,
-            )
-        AttendanceOutcome.AlreadyDone -> getString(DesignsystemR.string.credit_shortage_attendance_already)
-        AttendanceOutcome.Failed -> getString(DesignsystemR.string.credit_shortage_attendance_failed)
     }
