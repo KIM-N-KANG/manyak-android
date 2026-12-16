@@ -81,6 +81,7 @@
 | `colors.textDisabled` | 비활성과 장식 전용. 읽어야 하는 글자에 쓰지 않음 |
 | `colors.textInverse` | 진한 채움 위 글자 |
 | `colors.textDanger`, `colors.textWarning`, `colors.textInformation` | 오류, 경고, 안내 문구 |
+| `colors.textSubtlestShimmer` | `colors.textSubtlest` 대기 문구(채팅 작성 중) 위를 지나가는 글자 시머 띠. 라이트는 `textSubtlest`의 20% 투명도로 글자를 비우고 다크는 `colors.text`와 같은 값으로 띄웁니다 |
 
 `colors.textNarration`은 라이트에서 `colors.textSubtlest`와 같은 값이지만 따로 둡니다. 상황 묘사는 대사와 나란히 읽는 본문이라 약한 보조 글자보다 밝아야 하고, 다크에서 그 차이가 드러납니다.
 
@@ -289,7 +290,7 @@
 
 - **텍스트 필드**(`ManyakTextField`, `ManyakMultilineTextField`): 배경 `colors.surfaceRaised`, `colors.border` 1dp 경계, `typography.bodyMedium`, `shapes.control`, 여백 세로 `spacing.controlVertical`과 가로 `spacing.controlHorizontal`, 최소 높이 `sizes.input`. 포커스는 경계만 `colors.borderInput`으로 진하게 바꾸고 브랜드 색을 쓰지 않습니다. 입력 경계는 무채색 단계로만 말합니다. 오류는 경계 `colors.borderDanger`와 아래 `colors.textDanger` + `typography.bodySmall` 문구이고 색만으로 알리지 않습니다. 글자 수는 `ManyakInputCounter`로 오른쪽 아래에 둡니다.
 - **포커스와 키보드**: 입력란 사이 이동과 같은 입력란 재터치(라벨과 여백 포함)에서는 키보드를 유지합니다. 입력란 밖 빈 영역, 버튼, 칩을 누르면 포커스와 키보드를 닫고 버튼과 칩의 동작도 그대로 실행합니다. 스크롤, 드래그, 다중 터치는 포커스를 풀지 않습니다. 앱 루트, 공통 시트, 입력 다이얼로그에 `clearFocusOnTap`을 걸고, 공통 입력과 직접 쓰는 `BasicTextField`, 키보드를 유지해야 하는 버튼(채팅 작성, 추가 정보 편집)에 `keepKeyboardOnTap`을 겁니다. 두 Modifier는 터치 이벤트를 소비하지 않습니다. ([CHAT 4-4](../knk-harness/docs/spec/CHAT/CLIENT/ANDROID/4-4-EXECUTION.md), [STORY 3-2](../knk-harness/docs/spec/STORY/CLIENT/ANDROID/3-2-INTERACTION-FLOWS.md))
-- **셀렉트**(`ManyakSelectField`): 앵커는 텍스트 필드와 같은 모양이고 미선택(랜덤) 값은 `colors.textDisabled`로 낮춥니다. 메뉴는 앵커와 같은 폭으로 항상 앵커 아래 `spacing.inline`에 열리고, `colors.surfaceRaised`, `colors.border`, 그림자 예외의 옅은 그림자를 씁니다. 판 안쪽 여백과 항목 사이는 `spacing.inline`, 항목(`ManyakSelectOption`)은 `shapes.menuItem`, 세로 `spacing.controlVertical`, 가로 `spacing.controlHorizontal`, 최소 `sizes.input`입니다. 고른 항목은 `colors.backgroundNeutral` 채움과 체크로 드러냅니다. 값 항목이 `sizes.menuMaxHeight`를 넘으면 메뉴 안에서 스크롤합니다.
+- **셀렉트**(`ManyakSelectField`): 앵커는 텍스트 필드와 같은 모양이고 미선택(랜덤) 값은 `colors.textDisabled`로 낮춥니다. 메뉴는 앵커와 같은 폭으로 항상 앵커 아래 `spacing.inline`에 열리고, `colors.surfaceRaised`, `colors.border`, 그림자 예외의 옅은 그림자를 씁니다. 판 안쪽 여백과 항목 사이는 `spacing.inline`, 항목(`ManyakSelectOption`)은 `shapes.menuItem`, 세로 `spacing.controlVertical`, 가로 `spacing.controlHorizontal`, 최소 `sizes.input`입니다. 고른 항목은 `colors.backgroundNeutralRaised` 채움과 체크로 드러냅니다. 다크에서 `colors.backgroundNeutral`은 판과 같은 값이라 채움이 보이지 않습니다. 값 항목이 `sizes.menuMaxHeight`를 넘으면 메뉴 안에서 스크롤합니다.
   - 값 아래에 값이 아닌 동작 항목(`ManyakSelectAction`, 상세의 "페르소나 생성하기")을 둘 수 있습니다. `colors.border` 1dp 구분선 아래 스크롤 밖에 고정하고 `sizes.iconSmall` 더하기 아이콘과 라벨을 `colors.textSubtle`로 흐리게 두며 선택 채움과 체크는 없습니다. 누르면 메뉴를 닫고 동작을 실행합니다.
 
 ### 컨테이너
@@ -345,7 +346,7 @@
 
 - **스토리 본문**: 배경 `colors.surface`, `colors.text` + `typography.bodyReading`, 좌우 `spacing.gutter`. 마크업은 웹과 같은 규칙으로 파싱합니다(`parseTextSegments`, `parsePassageSegments`). `**…**`는 볼드, 단일 `*…*`(내레이션, 속마음)는 `colors.textNarration`입니다.
 - **골격**(`SkeletonPlaceholder`): 바탕 `colors.border`이고 한 화면의 조각이 함께 불투명도 100%와 50% 사이를 700ms씩 오가며 맥동합니다. `colors.backgroundNeutral`은 화면 바탕과 거의 같아 맥동으로 옅어지면 빈 화면과 구분되지 않습니다. 웹은 `bg-muted`라 Android 골격이 한 단계 진합니다. 골격은 실제 화면과 같은 구조와 높이로 두어 내용이 올 때 아무것도 밀리지 않게 합니다. 글줄 자리는 높이를 dp로 박지 않고 `SkeletonTextLine`(한 줄)과 `SkeletonTextLines`(여러 줄)가 같은 글꼴 롤의 빈 글을 보이지 않게 그려 실제 줄 높이와 줄 위치를 잽니다. 뱃지, 버튼, 스위치처럼 크기가 컴포넌트에서 정해지는 자리는 `SkeletonSizedBy`로 그 컴포넌트를 빈 내용으로 그려 재고, 모서리가 있는 요소는 실제와 같은 `shape`를 넘깁니다(기본은 `shapes.pill`). 첫 조회 골격은 `rememberDelayedProgressVisibility`로 300ms 뒤에만 보입니다. 탐색 칸 골격은 칸 전체를 `colors.border` 한 면으로 채우고 글줄 막대는 두지 않습니다. 실제 목록 끝에 골격을 잇는 곳은 `rememberSkeletonPulse`의 상태를 그리기 단계에서만 읽어 목록을 프레임마다 다시 구성하지 않습니다.
-- **글자 시머**(`rememberTextShimmerBrush`): 대기 문구 위를 지나가는 띠. 반폭 `sizes.shimmerBandHalfWidth`.
+- **글자 시머**(`rememberTextShimmerBrush`): 대기 문구 위를 지나가는 띠. 반폭 `sizes.shimmerBandHalfWidth`. 채팅 작성 중 문구는 `colors.textSubtlest` 글자에 `colors.textSubtlestShimmer` 띠이고, 앱 테마 설정을 따르도록 다크 여부를 직접 읽지 않고 토큰으로만 고릅니다.
 - **인물 이미지**(`CharacterImage`): 장면과 채팅 인물 이미지. 4:3 원본 전체 표시, `shapes.overlay`, 실패하면 자리를 지웁니다. 버튼 접근성 이름은 "{이름} 인물 이미지 크게 보기"입니다.
 - **전체 화면 이미지 뷰어**(`FullscreenImageViewer`): 상세 썸네일, 주변 인물과 채팅 인물 이미지가 같이 씁니다. 바탕 `colors.imageViewerScrim`, 닫기 아이콘 `colors.textInverse`. 핀치 1~5배, 팬, 더블탭 2.5배 토글이고 X, 이미지 밖 배경 탭, 시스템 뒤로가기로 닫습니다. 그림 위 탭으로 닫지 않고 배경 탭은 떼는 즉시 닫으며 두 번째 탭 대기는 그림 위 탭에만 둡니다. ([공통 UI Android 3-3](../knk-harness/docs/ui/ANDROID/3-3-LAYOUT.md#3-3-1-셸과-조작))
 
