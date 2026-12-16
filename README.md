@@ -146,6 +146,7 @@ cp local.properties.example local.properties   # 로그인, 분석 키 채우기
 | `./gradlew installDebug`    | 디버그 앱 설치                                                |
 | `./gradlew ktlintFormat`    | 코드 포맷                                                     |
 | `./gradlew bundleRelease`   | Play Console에 올릴 릴리스 AAB                                |
+| `./gradlew :app:minifyReleaseWithR8 -x :app:uploadCrashlyticsMappingFileRelease` | 서명 없이 release R8 축소만 확인. 업로드 태스크를 빼지 않으면 매핑이 Crashlytics에 올라감 |
 
 <!-- ⑧ 문서: 레포지토리 안 문서와 하네스 링크. 하네스는 절대 URL -->
 ## 문서
