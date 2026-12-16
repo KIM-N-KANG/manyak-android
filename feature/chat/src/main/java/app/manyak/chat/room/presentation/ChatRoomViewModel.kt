@@ -38,7 +38,9 @@ import app.manyak.common.domain.credit.CreditTransactionReader
 import app.manyak.common.domain.credit.TrialsRepository
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.error.map
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.error.valueOrNull
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.common.presentation.credit.AttendanceOutcome
@@ -1550,8 +1552,8 @@ class ChatRoomViewModel
             active: Generation.Active,
             error: DomainError,
         ): GeneratingTurn? {
-            val status = (error as? DomainError.Server)?.status
-            if (status == HTTP_PAYMENT_REQUIRED) {
+            val status = error.serverStatus()
+            if (status == HttpStatus.PAYMENT_REQUIRED) {
                 restoreSent(active.sent)
                 endGeneration(ChatRoomEvent.StreamCleared)
                 showCreditShortage()
@@ -1561,7 +1563,7 @@ class ChatRoomViewModel
             restoreSent(active.sent)
             detail?.generatingTurn?.let { generating -> return generating }
             endWithTurns(detail)
-            if (status != HTTP_CONFLICT) showStreamFailure(active.kind, null)
+            if (status != HttpStatus.CONFLICT) showStreamFailure(active.kind, null)
             return null
         }
 
@@ -1714,12 +1716,6 @@ class ChatRoomViewModel
         }
 
         private companion object {
-            /** 이프가 모자랄 때의 응답. */
-            const val HTTP_PAYMENT_REQUIRED = 402
-
-            /** 서버가 받지 않은 요청. 다른 생성이 진행 중이거나 화면의 마지막 턴이 낡았거나 엔딩에 도달했다. */
-            const val HTTP_CONFLICT = 409
-
             const val CHOICES_TOGGLE_DEBOUNCE_MILLIS = 500L
             const val TOUR_OPEN_DELAY_MILLIS = 200L
             const val REGENERATE_COOLDOWN_MILLIS = 500L

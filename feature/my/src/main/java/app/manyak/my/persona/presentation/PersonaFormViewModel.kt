@@ -5,6 +5,8 @@ import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.my.persona.domain.PersonaRepository
 import app.manyak.my.persona.domain.buildPersonaDescription
@@ -267,8 +269,6 @@ class PersonaFormViewModel
             }
     }
 
-private fun DomainError.isLimitReached(): Boolean = this is DomainError.Server && status == HTTP_CONFLICT
-
-private const val HTTP_CONFLICT = 409
+private fun DomainError.isLimitReached(): Boolean = serverStatus() == HttpStatus.CONFLICT
 
 private val LineBreaks = Regex("[\\r\\n\\t]")

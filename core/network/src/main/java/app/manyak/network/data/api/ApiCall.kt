@@ -2,6 +2,7 @@ package app.manyak.network.data.api
 
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import retrofit2.Response
@@ -63,8 +64,8 @@ fun Response<*>.toDomainError(): DomainError {
     val requestId = headers()[HEADER_REQUEST_ID]
     val code = parseErrorCode()
     return when (code()) {
-        HTTP_UNAUTHORIZED -> DomainError.Unauthorized
-        HTTP_FORBIDDEN -> DomainError.AccountSuspended
+        HttpStatus.UNAUTHORIZED -> DomainError.Unauthorized
+        HttpStatus.FORBIDDEN -> DomainError.AccountSuspended
         else -> DomainError.Server(status = code(), code = code, requestId = requestId)
     }
 }
@@ -83,8 +84,5 @@ const val HEADER_SESSION_ID = "X-Manyak-Session-Id"
 const val HEADER_DEVICE_ID = "X-Manyak-Device-Id"
 const val HEADER_REQUEST_ID = "X-Manyak-Request-Id"
 const val HEADER_APP_VERSION = "X-Manyak-App-Version"
-
-const val HTTP_UNAUTHORIZED = 401
-private const val HTTP_FORBIDDEN = 403
 
 private val lenientJson = Json { ignoreUnknownKeys = true }

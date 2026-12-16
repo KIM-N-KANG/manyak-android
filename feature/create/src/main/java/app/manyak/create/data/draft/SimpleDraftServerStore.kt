@@ -3,6 +3,8 @@ package app.manyak.create.data.draft
 import app.manyak.common.data.time.toEpochMillisOrNull
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.common.entity.story.CreationStage
 import app.manyak.create.data.api.SIMPLE_KEYWORD_STAGE
@@ -46,7 +48,11 @@ class SimpleDraftServerStore
         override suspend fun open(draftId: String): DomainResult<SimpleDraftOpen> =
             when (val result = remote.detail(draftId)) {
                 is DomainResult.Failure ->
-                    if (result.error.isNotFound()) DomainResult.Success(SimpleDraftOpen.NotFound()) else result
+                    if (result.error.serverStatus() == HttpStatus.NOT_FOUND) {
+                        DomainResult.Success(SimpleDraftOpen.NotFound())
+                    } else {
+                        result
+                    }
 
                 is DomainResult.Success ->
                     result.value.toSimpleDraftOpen(json)?.let { DomainResult.Success(it) }

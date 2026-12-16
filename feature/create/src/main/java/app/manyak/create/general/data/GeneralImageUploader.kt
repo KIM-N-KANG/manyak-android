@@ -6,6 +6,7 @@ import app.manyak.auth.domain.SessionGate
 import app.manyak.common.data.di.IoDispatcher
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.user.UserProfileRepository
 import app.manyak.create.general.data.api.GeneralImagePresignRequestDto
 import app.manyak.create.general.data.api.GeneralImageUploadApi
@@ -165,9 +166,8 @@ internal fun imageContentType(bytes: ByteArray): String? =
     }
 
 private fun invalidImage(): DomainError =
-    DomainError.Server(status = HTTP_BAD_REQUEST, code = "INVALID_IMAGE", requestId = null)
+    DomainError.Server(status = HttpStatus.BAD_REQUEST, code = "INVALID_IMAGE", requestId = null)
 
-private const val HTTP_BAD_REQUEST = 400
 private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 private fun readImageBytes(input: InputStream): ByteArray {

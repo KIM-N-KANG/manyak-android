@@ -1,8 +1,9 @@
 package app.manyak.create.data.draft
 
 import app.manyak.common.data.time.toEpochMillisOrNull
-import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.create.data.api.PutStoryDraftDto
 import app.manyak.create.data.api.StoryDraftApi
 import app.manyak.create.data.api.StoryDraftCardDto
@@ -64,7 +65,7 @@ class StoryDraftRemote
             val gone =
                 result == StoryDraftSave.Failed &&
                     baseVersion != null &&
-                    (detail(draftId) as? DomainResult.Failure)?.error?.isNotFound() == true
+                    (detail(draftId) as? DomainResult.Failure)?.error?.serverStatus() == HttpStatus.NOT_FOUND
             return if (gone) put(draftId, request(null)) else result
         }
 
@@ -113,7 +114,3 @@ class StoryDraftRemote
             }
         }
     }
-
-internal fun DomainError.isNotFound(): Boolean = (this as? DomainError.Server)?.status == HTTP_NOT_FOUND
-
-private const val HTTP_NOT_FOUND = 404

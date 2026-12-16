@@ -7,6 +7,8 @@ import app.manyak.analytics.entity.ReportSource
 import app.manyak.common.domain.chat.ChatStarter
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.domain.persona.PersonaAccess
 import app.manyak.common.domain.story.StoryDeletion
 import app.manyak.common.presentation.mvi.MviViewModel
@@ -547,13 +549,11 @@ private fun StoryDetail.selectStartSetting(currentId: String?): String? =
     startSettings.firstOrNull { setting -> setting.id == currentId }?.id ?: startSettings.firstOrNull()?.id
 
 private fun DomainError.toLoadError(): StoryDetailLoadError =
-    if (this is DomainError.Server && status == HTTP_NOT_FOUND) {
+    if (serverStatus() == HttpStatus.NOT_FOUND) {
         StoryDetailLoadError.NOT_FOUND
     } else {
         StoryDetailLoadError.GENERAL
     }
-
-private const val HTTP_NOT_FOUND = 404
 
 private const val LIKE_COOLDOWN_MILLIS = 500L
 

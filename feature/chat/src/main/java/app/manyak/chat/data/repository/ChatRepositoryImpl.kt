@@ -16,9 +16,10 @@ import app.manyak.chat.entity.ChatModel
 import app.manyak.chat.entity.ChatStreamEvent
 import app.manyak.chat.entity.ChatSummary
 import app.manyak.chat.entity.UserSource
-import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
+import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.error.map
+import app.manyak.common.domain.error.serverStatus
 import app.manyak.common.entity.chat.CreatedChat
 import app.manyak.network.data.api.apiCall
 import app.manyak.network.data.api.emptyBodyApiCall
@@ -159,11 +160,7 @@ class ChatRepositoryImpl
 
         override suspend fun deleteChat(chatId: String): DomainResult<Unit> {
             val result = emptyBodyApiCall { chatApi.deleteChat(chatId) }
-            val status = (result as? DomainResult.Failure)?.let { (it.error as? DomainError.Server)?.status }
-            return if (status == HTTP_NOT_FOUND) DomainResult.Success(Unit) else result
-        }
-
-        private companion object {
-            const val HTTP_NOT_FOUND = 404
+            val status = (result as? DomainResult.Failure)?.error?.serverStatus()
+            return if (status == HttpStatus.NOT_FOUND) DomainResult.Success(Unit) else result
         }
     }
