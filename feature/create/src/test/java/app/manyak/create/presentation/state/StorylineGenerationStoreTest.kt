@@ -6,9 +6,11 @@ import app.manyak.common.entity.story.StoryVisibility
 import app.manyak.create.entity.CreationProgress
 import app.manyak.create.entity.CreationRequestSnapshot
 import app.manyak.create.entity.PendingStoryCreation
+import app.manyak.create.entity.PendingStoryCreation.GeneratingStorylines
 import app.manyak.create.entity.StoryCharacterInput
 import app.manyak.create.entity.StoryCompletionCommand
 import app.manyak.create.entity.StorylineGenerationCommand
+import app.manyak.create.testing.FAKE_OWNER_ID
 import app.manyak.create.testing.FakePendingStoryCreationStore
 import app.manyak.create.testing.FakeSimpleDraftStore
 import app.manyak.create.testing.FakeStoryCompletionSubmitter
@@ -686,7 +688,7 @@ class StorylineGenerationStoreTest {
             // 이탈 없이 다른 초안 카드로 들어와도 앞 초안의 결과가 새 초안에 섞이지 않는다.
             store.bind("draft-b")
             assertEquals(StorylineGenerationState.Idle, store.state.value)
-            pendingStore.write("draft-b", PendingStoryCreation.GeneratingStorylines(sampleGenerationCommand()))
+            pendingStore.write("draft-b", GeneratingStorylines(sampleGenerationCommand()), FAKE_OWNER_ID)
             store.ensureRestored()
 
             assertEquals(StorylineGenerationState.Generating, store.state.value)

@@ -1,5 +1,7 @@
 package app.manyak.auth.data.repository
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import app.manyak.auth.data.api.AccountApi
 import app.manyak.auth.data.api.AuthApi
 import app.manyak.auth.data.api.dto.ConsentStatusDto
@@ -11,6 +13,7 @@ import app.manyak.auth.data.api.dto.SocialAuthResponseDto
 import app.manyak.auth.data.api.dto.SocialLoginRequestDto
 import app.manyak.auth.data.api.dto.TokenResponseDto
 import app.manyak.auth.data.datastore.StoredSession
+import app.manyak.auth.data.datastore.TerminationJournalStore
 import app.manyak.auth.data.provider.ProviderCleanupResult
 import app.manyak.auth.data.provider.SocialIdTokenProvider
 import app.manyak.auth.data.session.ClockSnapshot
@@ -33,6 +36,8 @@ import app.manyak.common.entity.consent.RequiredConsent
 import app.manyak.common.entity.session.SessionEndNotice
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -227,6 +232,7 @@ private class SignupFixture(
                 },
             tokenManager = SessionTokenManager(api, storage, clock, ProcessAnchorState(), gate, scope, signal),
             tokenStorage = storage,
+            journalStore = TerminationJournalStore(UnusedJournalDataStore, Dispatchers.Unconfined),
             providers = mapOf(AuthProvider.GOOGLE to SignupProvider),
             stateHolder = state,
             gate = gate,
@@ -235,6 +241,12 @@ private class SignupFixture(
         )
 
     val pending: PendingSignup? get() = repository.pendingSignup.value
+}
+
+private object UnusedJournalDataStore : DataStore<Preferences> {
+    override val data: Flow<Preferences> get() = error("not used")
+
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences = error("not used")
 }
 
 private class SignupTokenStorage(

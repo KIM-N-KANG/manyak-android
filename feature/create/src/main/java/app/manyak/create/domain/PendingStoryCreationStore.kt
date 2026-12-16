@@ -17,13 +17,20 @@ interface PendingStoryCreationStore {
 
     suspend fun read(draftId: String): PendingStoryCreation?
 
+    /** 지금 로그인한 회원의 ID. 모르면 null 이다. */
+    fun currentOwnerId(): String?
+
     /**
-     * 레코드가 영속 저장소에 반영됐을 때만 true. 처음 쓰는 초안이면 [createdAt](서버 초안의 처음 저장 시각), 없으면 지금이
-     * 처음 저장 시각이 된다.
+     * [ownerId] 회원의 초안으로 쓴다. 레코드가 영속 저장소에 반영됐을 때만 true. 처음 쓰는 초안이면
+     * [createdAt](서버 초안의 처음 저장 시각), 없으면 지금이 처음 저장 시각이 된다.
+     *
+     * 응답을 기다렸다가 쓰는 호출부는 요청을 시작할 때 [currentOwnerId]를 잡아 넘긴다. [ownerId]가 null 이거나 지금
+     * 로그인한 회원이 아니면 쓰지 않는다. 기다리는 사이 회원이 바뀌었으면 결과는 지금 회원의 기록이 아니다.
      */
     suspend fun write(
         draftId: String,
         record: PendingStoryCreation,
+        ownerId: String?,
         createdAt: Long? = null,
     ): Boolean
 

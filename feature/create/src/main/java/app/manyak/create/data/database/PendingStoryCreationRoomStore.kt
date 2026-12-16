@@ -57,15 +57,18 @@ class PendingStoryCreationRoomStore
             }
         }
 
+        override fun currentOwnerId(): String? = ownerId()
+
         /** 로그인한 회원을 모르면 쓰지 않는다 — 소유자 없는 행은 다음 회원에게 넘어간다. */
         override suspend fun write(
             draftId: String,
             record: PendingStoryCreation,
+            ownerId: String?,
             createdAt: Long?,
         ): Boolean {
-            val ownerId = ownerId() ?: return false
+            if (ownerId == null || ownerId != ownerId()) return false
             val entity = record.toEntity(draftId, ownerId, createdAt = createdAt ?: System.currentTimeMillis())
-            return withContext(ioDispatcher) { runCatching { dao.save(entity) }.isSuccess }
+            return withContext(ioDispatcher) { runCatching { dao.save(entity) }.getOrDefault(false) }
         }
 
         override suspend fun detach(draftId: String): Boolean {

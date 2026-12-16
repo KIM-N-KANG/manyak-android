@@ -63,6 +63,7 @@ internal class FakeStoryCompletionRequestStore(
         draftStore?.write(
             request.command.draftId ?: "returned-$requestId",
             request.toReturnedDraft(),
+            draftStore.currentOwnerId(),
             request.createdAt,
         )
         state.value = state.value.filterNot { it.requestId == requestId }

@@ -2,15 +2,18 @@ package app.manyak.auth.data.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import app.manyak.auth.data.datastore.createSessionDataStore
 import app.manyak.auth.data.session.ProcessAnchorState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
 @Module
@@ -23,7 +26,9 @@ object AuthStorageModule {
     fun provideAuthTokenDataStore(
         @ApplicationContext context: Context,
     ): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(AUTH_TOKEN_STORE_NAME) }
+        createSessionDataStore(CoroutineScope(Dispatchers.IO + SupervisorJob())) {
+            context.preferencesDataStoreFile(AUTH_TOKEN_STORE_NAME)
+        }
 
     @Provides
     @Singleton
@@ -31,7 +36,9 @@ object AuthStorageModule {
     fun provideSessionJournalDataStore(
         @ApplicationContext context: Context,
     ): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(SESSION_JOURNAL_STORE_NAME) }
+        createSessionDataStore(CoroutineScope(Dispatchers.IO + SupervisorJob())) {
+            context.preferencesDataStoreFile(SESSION_JOURNAL_STORE_NAME)
+        }
 
     @Provides
     @Singleton

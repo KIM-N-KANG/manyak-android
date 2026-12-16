@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.manyak.auth.data.di.SessionJournalDataStore
 import app.manyak.common.data.di.IoDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -42,6 +43,17 @@ data class TerminationJournal(
     val notice: String,
 )
 
+sealed interface JournalReadResult {
+    data object Absent : JournalReadResult
+
+    data class Available(
+        val journal: TerminationJournal,
+    ) : JournalReadResult
+
+    /** 파일을 읽지 못했거나 손상됐거나 이전 형식이라 해석하지 못했다. 정리가 중간에 멈췄을 수 있다. */
+    data object Unreadable : JournalReadResult
+}
+
 @Singleton
 class TerminationJournalStore
     @Inject
@@ -49,17 +61,34 @@ class TerminationJournalStore
         @param:SessionJournalDataStore private val dataStore: DataStore<Preferences>,
         @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
-        suspend fun read(): TerminationJournal? =
+        /**
+         * 읽기 실패와 해석 실패를 저널 없음과 구분한다. 정리가 토큰을 지운 뒤 멈췄다면 저널 없음으로
+         * 보는 순간 이전 사용자의 데이터가 남은 채 비회원으로 시작한다.
+         */
+        suspend fun readState(): JournalReadResult =
             withContext(ioDispatcher) {
-                val raw = runCatching { dataStore.data.first()[JOURNAL_KEY] }.getOrNull() ?: return@withContext null
-                runCatching { json.decodeFromString<TerminationJournal>(raw) }.getOrNull()
+                val preferences =
+                    runCatching { dataStore.data.first() }.getOrElse { failure ->
+                        if (failure is CancellationException) throw failure
+                        return@withContext JournalReadResult.Unreadable
+                    }
+                if (preferences[CORRUPTION_MARKER] == true) return@withContext JournalReadResult.Unreadable
+                val raw = preferences[JOURNAL_KEY] ?: return@withContext JournalReadResult.Absent
+                runCatching { json.decodeFromString<TerminationJournal>(raw) }
+                    .fold(onSuccess = JournalReadResult::Available, onFailure = { JournalReadResult.Unreadable })
             }
+
+        /** 읽지 못한 저널은 null 이다. 앱 시작의 복원이 [readState] 로 따로 판정해 전체 정리로 넘긴다. */
+        suspend fun read(): TerminationJournal? = (readState() as? JournalReadResult.Available)?.journal
 
         /** 각 단계가 끝날 때 다음 단계를 원자 기록한다. 실패하면 삭제를 시작하지 않고 재시도한다. */
         suspend fun write(journal: TerminationJournal): Boolean =
             withContext(ioDispatcher) {
                 runCatching {
-                    dataStore.edit { it[JOURNAL_KEY] = json.encodeToString(journal) }
+                    dataStore.edit {
+                        it[JOURNAL_KEY] = json.encodeToString(journal)
+                        it.remove(CORRUPTION_MARKER)
+                    }
                 }.isSuccess
             }
 
@@ -71,7 +100,12 @@ class TerminationJournalStore
          */
         suspend fun clear(): Boolean =
             withContext(ioDispatcher) {
-                runCatching { dataStore.edit { it.remove(JOURNAL_KEY) } }.isSuccess
+                runCatching {
+                    dataStore.edit {
+                        it.remove(JOURNAL_KEY)
+                        it.remove(CORRUPTION_MARKER)
+                    }
+                }.isSuccess
             }
 
         private companion object {

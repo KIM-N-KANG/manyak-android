@@ -3,10 +3,8 @@ package app.manyak.network.data.interceptor
 import app.manyak.network.domain.SessionTokenAccess
 import app.manyak.network.entity.TokenAccess
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -92,14 +90,7 @@ class AuthInterceptorTest {
         fun respond(request: Request): Response {
             val code = codes[authorizationHeaders.size]
             authorizationHeaders += request.header("Authorization")
-            return Response
-                .Builder()
-                .request(request)
-                .protocol(Protocol.HTTP_1_1)
-                .code(code)
-                .message("fixture")
-                .body("fixture".toResponseBody())
-                .build()
+            return fixtureResponse(request, code)
         }
     }
 }

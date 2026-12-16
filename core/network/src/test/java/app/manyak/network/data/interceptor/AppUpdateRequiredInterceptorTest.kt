@@ -1,10 +1,8 @@
 package app.manyak.network.data.interceptor
 
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -36,16 +34,8 @@ class AppUpdateRequiredInterceptorTest {
         OkHttpClient
             .Builder()
             .addInterceptor(interceptor)
-            .addInterceptor { chain ->
-                Response
-                    .Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message("fixture")
-                    .body("{}".toResponseBody())
-                    .build()
-            }.build()
+            .addInterceptor { chain -> fixtureResponse(chain.request(), code, body = "{}") }
+            .build()
             .newCall(Request.Builder().url("https://fixture.invalid/stories").build())
             .execute()
 }

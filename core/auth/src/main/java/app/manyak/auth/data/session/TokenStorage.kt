@@ -35,9 +35,9 @@ sealed interface TokenReadResult {
         val session: StoredSession,
     ) : TokenReadResult
 
-    /** 복호화·역직렬화가 실패했다(기기 이전·백업 복원·키 무효화). 전체 세션 정리가 필요하다. */
+    /** 파일, 암호문, 키가 손상돼 다시 읽어도 열 수 없다(기기 이전, 백업 복원, 키 무효화). 전체 세션 정리가 필요하다. */
     data object Corrupt : TokenReadResult
 
-    /** 저장소 읽기 자체가 실패했다. 손상과 달리 일시적일 수 있어 그 자리에서 세션을 폐기하지 않는다. */
+    /** 저장소 읽기나 Keystore 가 실패했다. 손상과 달리 일시적일 수 있어 그 자리에서 세션을 폐기하지 않는다. */
     data object Unavailable : TokenReadResult
 }
