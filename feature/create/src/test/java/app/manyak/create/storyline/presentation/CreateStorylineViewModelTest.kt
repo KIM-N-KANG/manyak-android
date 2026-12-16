@@ -1,6 +1,9 @@
 package app.manyak.create.storyline.presentation
 
+import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.domain.NoOpAnalytics
+import app.manyak.analytics.entity.AnalyticsEvent
+import app.manyak.analytics.entity.CreateStep
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.create.entity.CreationProgress
@@ -349,6 +352,51 @@ class CreateStorylineViewModelTest {
 
             assertEquals(1, (pendingStore.current as PendingStoryCreation.Draft).progress.activeStorylineIndex)
             assertFalse(viewModel.draftSave.value.hasUnsavedChanges)
+        }
+
+    @Test
+    fun `임시 저장 이벤트는 실제로 쓴 저장에만 보낸다`() =
+        runTest(dispatcher) {
+            val repository = FakeStoryCreationRepository()
+            val pendingStore = FakePendingStoryCreationStore()
+            val store =
+                StorylineGenerationStore(
+                    repository,
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            val tracked = mutableListOf<AnalyticsEvent>()
+            val analytics =
+                object : Analytics {
+                    override fun track(event: AnalyticsEvent) {
+                        tracked += event
+                    }
+                }
+            val viewModel =
+                CreateStorylineViewModel(TEST_DRAFT_ID, store, repository, analytics, FakeCreateTutorialProgress())
+            advanceUntilIdle()
+            viewModel.onIntent(CreateStorylineIntent.SelectStoryline(1))
+            advanceUntilIdle()
+
+            pendingStore.writeSucceeds = false
+            viewModel.onIntent(CreateStorylineIntent.SaveDraft)
+            advanceUntilIdle()
+            pendingStore.writeSucceeds = true
+            viewModel.onIntent(CreateStorylineIntent.SaveDraft)
+            advanceUntilIdle()
+            repeat(2) {
+                viewModel.onIntent(CreateStorylineIntent.SaveDraftInBackground)
+                advanceUntilIdle()
+            }
+
+            assertEquals(
+                listOf(AnalyticsEvent.DraftSaved(CreateStep.STORYLINE_SELECT)),
+                tracked.filterIsInstance<AnalyticsEvent.DraftSaved>(),
+            )
         }
 
     @Test

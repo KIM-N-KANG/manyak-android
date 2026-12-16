@@ -336,6 +336,9 @@ class CreateAdditionalInfoViewModel
         /** 서버 저장의 실패와 충돌 뒤 덮어쓰기 성공 안내. */
         val draftMessages = storylineGenerationStore.draftMessages
 
+        /** 스토어가 실제로 쓰기에 성공했을 때만 부른다. */
+        private val trackDraftSaved = { analytics.track(AnalyticsEvent.DraftSaved(CreateStep.ADDITIONAL_INFO)) }
+
         init {
             analytics.track(AnalyticsEvent.StoryCreateStepViewed(CreateStep.ADDITIONAL_INFO))
             loadArtStyles()
@@ -453,18 +456,18 @@ class CreateAdditionalInfoViewModel
         ) {
             when (intent) {
                 CreateAdditionalInfoIntent.SaveDraft, CreateAdditionalInfoIntent.SaveDraftInBackground -> {
-                    analytics.track(AnalyticsEvent.DraftSaved(CreateStep.ADDITIONAL_INFO))
                     // 미러링 수집이 UiState 보다 늦게 돌아도 저장에는 지금 입력이 들어가야 한다.
                     if (!state.isRestoring) mirrorProgress(state)
-                    storylineGenerationStore.saveDraft(notify = intent == CreateAdditionalInfoIntent.SaveDraft)
+                    storylineGenerationStore.saveDraft(
+                        notify = intent == CreateAdditionalInfoIntent.SaveDraft,
+                        onSaved = trackDraftSaved,
+                    )
                 }
 
                 CreateAdditionalInfoIntent.RetryEntry -> if (state.entryFailed) resolveEntry()
 
                 is CreateAdditionalInfoIntent.ResolveDraftConflict ->
-                    storylineGenerationStore.resolveConflict(
-                        intent.overwrite,
-                    )
+                    storylineGenerationStore.resolveConflict(intent.overwrite, onSaved = trackDraftSaved)
             }
         }
 
@@ -663,6 +666,7 @@ class CreateAdditionalInfoViewModel
                     // 화풍 목록은 복원과 따로 받으므로 먼저 도착한 결과를 지우지 않는다.
                     event.snapshot.copy(
                         isRestoring = false,
+                        selectedArtStyle = event.snapshot.selectedArtStyle.availableIn(state.artStyles),
                         artStyles = state.artStyles,
                         artStylesFailed = state.artStylesFailed,
                         isSubmitting = state.isSubmitting,
@@ -691,12 +695,17 @@ private fun CreateAdditionalInfoIntent.CompletionOptionIntent.toEvent(): CreateA
             )
     }
 
+/** 저장한 뒤 비활성화됐거나 다른 곳에서 고른 화풍이 목록에 없으면 고르지 않은 것으로 본다. 목록을 아직 모르면 그대로 둔다. */
+private fun String?.availableIn(artStyles: List<ArtStyle>?): String? =
+    takeIf { code -> artStyles == null || artStyles.any { it.code == code } }
+
 private fun CreateAdditionalInfoUiState.reduceCompletionOption(
     event: CreateAdditionalInfoEvent.CompletionOptionEvent,
 ): CreateAdditionalInfoUiState =
     when (event) {
         CreateAdditionalInfoEvent.ArtStylesRequested -> copy(artStylesFailed = false)
-        is CreateAdditionalInfoEvent.ArtStylesLoaded -> copy(artStyles = event.artStyles)
+        is CreateAdditionalInfoEvent.ArtStylesLoaded ->
+            copy(artStyles = event.artStyles, selectedArtStyle = selectedArtStyle.availableIn(event.artStyles))
         CreateAdditionalInfoEvent.ArtStylesFailed -> copy(artStylesFailed = true)
         is CreateAdditionalInfoEvent.ArtStyleSelected ->
             copy(selectedArtStyle = event.code, showArtStyleRequired = false)

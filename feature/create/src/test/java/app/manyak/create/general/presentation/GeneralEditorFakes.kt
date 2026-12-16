@@ -17,6 +17,7 @@ import app.manyak.create.general.entity.GeneralStoryForm
 import app.manyak.create.general.entity.GeneralStoryImage
 import app.manyak.create.general.entity.GeneralStoryPatch
 import app.manyak.create.general.entity.GeneralStorySaveResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 
 internal open class GeneralEditorRepositoryFake : GeneralStoryRepository {
@@ -79,6 +80,9 @@ internal class GeneralDraftStoreFake : GeneralDraftStore {
     var openResult: DomainResult<GeneralDraftOpen> = DomainResult.Success(GeneralDraftOpen.Server(form, 3))
     var saveFails = false
 
+    /** 있으면 저장 응답을 그때까지 붙잡는다. */
+    var gate: CompletableDeferred<Unit>? = null
+
     /** 비어 있으면 저장마다 버전을 하나씩 올려 성공한다. */
     val saveResults = ArrayDeque<StoryDraftSave>()
     var acceptedSucceeds = true
@@ -99,6 +103,7 @@ internal class GeneralDraftStoreFake : GeneralDraftStore {
         baseVersion: Int?,
     ): StoryDraftSave {
         baseVersions += baseVersion
+        gate?.await()
         if (saveFails) error("network unavailable")
         this.form = form
         return saveResults.removeFirstOrNull() ?: StoryDraftSave.Saved((baseVersion ?: 0) + 1)

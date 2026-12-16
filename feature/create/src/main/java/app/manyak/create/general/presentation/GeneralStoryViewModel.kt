@@ -50,7 +50,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-@Suppress("TooManyFunctions", "LongParameterList")
+/**
+ * 일반 제작과 수정 화면. 임시 저장, 등록, 심사 대기가 같은 폼과 쓰기 순서를 함께 바꾸므로 한 클래스에 둔다.
+ * 나누면 저장과 등록의 순서를 여러 곳이 맞춰야 한다.
+ */
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 @HiltViewModel(assistedFactory = GeneralStoryViewModel.Factory::class)
 class GeneralStoryViewModel
     @AssistedInject
@@ -73,6 +77,7 @@ class GeneralStoryViewModel
         private val draft = (entry as? GeneralEditorEntry.Draft)?.let { GeneralDraftSession(drafts, it.draftId) }
         private var writeJob: Job? = null
         private var saveJob: Job? = null
+        private var saveLockJob: Job? = null
         private var loadJob: Job? = null
         private var acceptedId: String? = null
         private var acceptanceRecorded = true
@@ -327,11 +332,17 @@ class GeneralStoryViewModel
             announceSaved: Boolean = false,
         ) {
             val draft = draft ?: return
-            val state = uiState.value
-            if (!canSaveGeneralDraft(state, acceptedId) || saveJob?.isActive == true) return
-            val form = state.form
+            val previous = saveJob?.takeIf { it.isActive }
+            // 진행 중과 성공 뒤 잠금은 버튼 연타만 막는다. 백그라운드 전환 저장은 앞 저장이 끝난 뒤 그때의 입력으로 이어 보낸다.
+            if (showToast && (previous != null || uiState.value.saveLocked)) return
             saveJob =
                 writeScope.launch {
+                    previous?.join()
+                    val state = uiState.value
+                    // 백그라운드 저장은 마지막으로 저장한 내용과 같으면 다시 쓰지 않는다.
+                    if (!canSaveGeneralDraft(state, acceptedId, draft.savedForm.takeUnless { showToast })) return@launch
+                    val form = state.form
+                    saveLockJob?.cancel()
                     updateIfAlive(GeneralEditorEvent.Saving(true))
                     var saved = false
                     try {
@@ -353,10 +364,11 @@ class GeneralStoryViewModel
                         }
                     }
                     if (saved) {
-                        viewModelScope.launch {
-                            delay(DRAFT_SAVE_LOCK_MS)
-                            updateIfAlive(GeneralEditorEvent.Saving(false))
-                        }
+                        saveLockJob =
+                            viewModelScope.launch {
+                                delay(DRAFT_SAVE_LOCK_MS)
+                                updateIfAlive(GeneralEditorEvent.Saving(false))
+                            }
                     }
                 }
         }
@@ -698,13 +710,15 @@ class GeneralStoryViewModel
 internal fun GeneralStoryForm.localImages(): List<GeneralStoryImage> =
     (listOfNotNull(cover) + supporting.mapNotNull { it.image }).filter { it.localPath != null }
 
+/** [unchangedFrom]과 같은 폼은 저장할 것이 없다고 본다. */
 internal fun canSaveGeneralDraft(
     state: GeneralEditorState,
     acceptedId: String?,
+    unchangedFrom: GeneralStoryForm? = null,
 ): Boolean {
     if (acceptedId != null || !state.inputsEnabled) return false
-    if (state.saveLocked || state.uploading.isNotEmpty()) return false
-    return state.form.hasInput
+    if (state.uploading.isNotEmpty()) return false
+    return state.form.hasInput && state.form != unchangedFrom
 }
 
 internal fun isUncertainGeneralSubmission(error: DomainError): Boolean =

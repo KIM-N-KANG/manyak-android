@@ -18,6 +18,10 @@ internal class GeneralDraftSession(
     /** 다음 저장의 기준 버전. 새 초안이면 null 이다. */
     var version: Int? = null
 
+    /** 이 화면에서 마지막으로 저장한 폼. 화면 상태의 savedForm 은 이벤트 채널을 거쳐 늦게 반영돼 판정에 쓸 수 없다. */
+    var savedForm: GeneralStoryForm? = null
+        private set
+
     /** 아직 기기에 남은 저장본. 서버에 처음 저장하면 기기에서 지워지므로 null 로 돌린다. */
     private var localForm: GeneralStoryForm? = null
 
@@ -43,6 +47,7 @@ internal class GeneralDraftSession(
         store.save(draftId, form, version).also {
             if (it is StoryDraftSave.Saved) {
                 version = it.version
+                savedForm = form
                 localForm = null
             }
         }

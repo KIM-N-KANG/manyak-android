@@ -99,6 +99,61 @@ class StorylineGenerationServerDraftTest {
         }
 
     @Test
+    fun `이탈은 응답을 기다리는 임시 저장을 끊지 않고 끝난 뒤에 떠난다`() =
+        runTest {
+            val store = store()
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            server.gate = CompletableDeferred()
+
+            store.markStorylineSelected(0)
+            store.saveDraft()
+            runCurrent()
+            val leaving = launch { store.leaveFunnel() }
+            runCurrent()
+            server.gate?.complete(Unit)
+            advanceUntilIdle()
+
+            assertTrue(leaving.isCompleted)
+            val saved = server.stored[TEST_DRAFT_ID]?.first as PendingStoryCreation.Draft
+            assertEquals(0, saved.progress.selectedStorylineIndex)
+        }
+
+    @Test
+    fun `서버 저장은 실제로 쓴 저장에만 저장 완료를 알린다`() =
+        runTest {
+            val store = store()
+            store.ensureRestored()
+            store.generate(sampleGenerationInput())
+            advanceUntilIdle()
+            var saved = 0
+            val onSaved: () -> Unit = { saved++ }
+
+            store.markStorylineSelected(0)
+            server.queuedResults += StoryDraftSave.Failed
+            store.saveDraft(onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(0, saved)
+
+            store.saveDraft(onSaved = onSaved)
+            advanceUntilIdle()
+            store.saveDraft(notify = false, onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(1, saved)
+
+            store.updateActiveStoryline(1)
+            server.queuedResults += StoryDraftSave.Conflict(5)
+            store.saveDraft(onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(1, saved)
+            server.stored[TEST_DRAFT_ID] = PendingStoryCreation.KeywordDraft(keyword("다른 기기")) to 5
+            store.resolveConflict(overwrite = true, onSaved = onSaved)
+            advanceUntilIdle()
+            assertEquals(2, saved)
+        }
+
+    @Test
     fun `다시 만들기가 실패한 뒤 저장해도 화면의 결과를 만든 생성 요청을 가리킨다`() =
         runTest {
             val store = store()

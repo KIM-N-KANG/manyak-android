@@ -90,8 +90,12 @@ internal open class FakeStoryCreationRepository(
     val queuedArtStylesResults = ArrayDeque<DomainResult<List<ArtStyle>>>()
     var artStylesCalls = 0
 
+    /** 있으면 화풍 목록 응답을 그때까지 붙잡는다. */
+    var artStylesGate: CompletableDeferred<Unit>? = null
+
     override suspend fun artStyles(): DomainResult<List<ArtStyle>> {
         artStylesCalls++
+        artStylesGate?.await()
         return queuedArtStylesResults.removeFirstOrNull() ?: DomainResult.Success(sampleArtStyles())
     }
 

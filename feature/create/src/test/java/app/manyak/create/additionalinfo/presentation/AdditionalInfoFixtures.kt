@@ -1,5 +1,6 @@
 package app.manyak.create.additionalinfo.presentation
 
+import app.manyak.analytics.domain.Analytics
 import app.manyak.analytics.domain.NoOpAnalytics
 import app.manyak.create.presentation.state.StorylineGenerationStore
 import app.manyak.create.testing.FakeCreateTutorialProgress
@@ -21,6 +22,7 @@ internal fun additionalInfoViewModel(
     store: StorylineGenerationStore,
     repository: FakeStoryCreationRepository,
     credit: CreditFixture = CreditFixture(),
+    analytics: Analytics = NoOpAnalytics,
 ) = CreateAdditionalInfoViewModel(
     TEST_DRAFT_ID,
     store,
@@ -29,7 +31,7 @@ internal fun additionalInfoViewModel(
     credit.policy,
     credit.trials,
     credit.attendance,
-    NoOpAnalytics,
+    analytics,
     FakeCreateTutorialProgress(),
 )
 
@@ -56,6 +58,7 @@ internal fun TestScope.loadedViewModel(
     submitter: FakeStoryCompletionSubmitter = FakeStoryCompletionSubmitter(),
     credit: CreditFixture = CreditFixture(),
     pendingStore: FakePendingStoryCreationStore = FakePendingStoryCreationStore(),
+    analytics: Analytics = NoOpAnalytics,
 ): LoadedFixture {
     val repository = FakeStoryCreationRepository()
     val store =
@@ -75,6 +78,6 @@ internal fun TestScope.loadedViewModel(
         submitter = submitter,
         pendingStore = pendingStore,
         store = store,
-        viewModel = additionalInfoViewModel(store, repository, credit),
+        viewModel = additionalInfoViewModel(store, repository, credit, analytics),
     )
 }
