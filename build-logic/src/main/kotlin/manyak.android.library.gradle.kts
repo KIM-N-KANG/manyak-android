@@ -5,15 +5,15 @@ plugins {
 
 android {
     compileSdk {
-        version = release(37)
+        version = release(AndroidSdk.COMPILE)
     }
 
     defaultConfig {
-        minSdk = 24
+        minSdk = AndroidSdk.MIN
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = AndroidSdk.java
+        targetCompatibility = AndroidSdk.java
     }
 }

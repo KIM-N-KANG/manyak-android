@@ -22,6 +22,7 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
+    // import 는 없지만 compose ui-test 가 끌어오는 옛 androidx.test.ext:junit(1.1.5)을 1.3.0 으로 올려 둔다.
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

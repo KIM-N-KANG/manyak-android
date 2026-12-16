@@ -21,8 +21,4 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.retrofit)
     implementation(platform(libs.okhttp.bom))
-    implementation(libs.okhttp.logging.interceptor)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
 }

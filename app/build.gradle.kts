@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.ApplicationBuildType
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import java.util.Properties
 
@@ -5,7 +6,6 @@ plugins {
     id("manyak.quality")
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     id("manyak.hilt")
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.google.services)
@@ -50,6 +50,14 @@ fun authProperty(
     return localProperties.getProperty(key) ?: System.getenv(key) ?: ""
 }
 
+// 빌드 타입 이름이 키 접미사가 된다(debug -> _DEBUG).
+fun ApplicationBuildType.providerKeys() {
+    buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${authProperty("GOOGLE_SERVER_CLIENT_ID", name)}\"")
+    buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"${authProperty("KAKAO_NATIVE_APP_KEY", name)}\"")
+    manifestPlaceholders["kakaoNativeAppKey"] = authProperty("KAKAO_NATIVE_APP_KEY", name)
+    buildConfigField("String", "AMPLITUDE_API_KEY", "\"${authProperty("AMPLITUDE_API_KEY", name)}\"")
+}
+
 fun metaProperty(name: String): String = localProperties.getProperty(name) ?: System.getenv(name) ?: ""
 
 // 업로드 키는 저장소에 두지 않는다. local.properties(추적 제외)나 CI 환경변수에서 읽고,
@@ -71,12 +79,12 @@ val hasUploadKey =
 android {
     namespace = "app.manyak"
     compileSdk {
-        version = release(37)
+        version = release(AndroidSdk.COMPILE)
     }
 
     defaultConfig {
         applicationId = "app.manyak"
-        minSdk = 24
+        minSdk = AndroidSdk.MIN
         targetSdk = 37
         versionCode = 31
         versionName = "1.12.1"
@@ -110,34 +118,12 @@ android {
             // 로컬 서버에 붙일 때는 local.properties 에 BASE_URL 을 넣어 덮어쓴다.
             val debugBaseUrl = localProperties.getProperty("BASE_URL") ?: "https://dev-api.manyak.app/api/v1/"
             buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
-            buildConfigField(
-                "String",
-                "GOOGLE_SERVER_CLIENT_ID",
-                "\"${authProperty("GOOGLE_SERVER_CLIENT_ID", "debug")}\"",
-            )
-            buildConfigField(
-                "String",
-                "KAKAO_NATIVE_APP_KEY",
-                "\"${authProperty("KAKAO_NATIVE_APP_KEY", "debug")}\"",
-            )
-            manifestPlaceholders["kakaoNativeAppKey"] = authProperty("KAKAO_NATIVE_APP_KEY", "debug")
-            buildConfigField("String", "AMPLITUDE_API_KEY", "\"${authProperty("AMPLITUDE_API_KEY", "debug")}\"")
+            providerKeys()
         }
         release {
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("String", "BASE_URL", "\"https://api.manyak.app/api/v1/\"")
-            buildConfigField(
-                "String",
-                "GOOGLE_SERVER_CLIENT_ID",
-                "\"${authProperty("GOOGLE_SERVER_CLIENT_ID", "release")}\"",
-            )
-            buildConfigField(
-                "String",
-                "KAKAO_NATIVE_APP_KEY",
-                "\"${authProperty("KAKAO_NATIVE_APP_KEY", "release")}\"",
-            )
-            manifestPlaceholders["kakaoNativeAppKey"] = authProperty("KAKAO_NATIVE_APP_KEY", "release")
-            buildConfigField("String", "AMPLITUDE_API_KEY", "\"${authProperty("AMPLITUDE_API_KEY", "release")}\"")
+            providerKeys()
             optimization {
                 enable = true
                 keepRules {
@@ -152,8 +138,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = AndroidSdk.java
+        targetCompatibility = AndroidSdk.java
     }
     buildFeatures {
         compose = true
@@ -189,7 +175,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
@@ -206,12 +191,10 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    // core.auth 의 AuthApi 가 retrofit2.Response 를 돌려줘서 세션 정리 코드 컴파일에 필요하다.
     implementation(libs.retrofit)
-    implementation(libs.retrofit.converter.kotlinx.serialization)
+    // Coil 3 는 ServiceLoader 로 네트워크 Fetcher 를 찾아 import 가 없어도 지우면 원격 이미지를 못 불러온다.
     implementation(platform(libs.okhttp.bom))
-    implementation(libs.okhttp.logging.interceptor)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     testImplementation(libs.kotlinx.coroutines.test)
 }
