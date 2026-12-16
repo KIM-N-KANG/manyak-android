@@ -3,6 +3,7 @@ package app.manyak.my.profile.data.datastore
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.manyak.common.data.di.IoDispatcher
 import app.manyak.common.domain.session.UserScopedStore
@@ -12,6 +13,7 @@ import app.manyak.common.entity.user.UserProfile
 import app.manyak.my.data.di.ProfileDataStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -34,8 +36,9 @@ class ProfileCacheStore
     ) : UserScopedStore {
         override val storeName: String = "profile-cache"
 
+        // 앱 범위에서 계속 수집되므로 읽기 실패가 새어 나가면 프로세스가 종료된다.
         val cached: Flow<UserProfile?> =
-            dataStore.data.map { preferences ->
+            dataStore.data.catch { emit(emptyPreferences()) }.map { preferences ->
                 preferences[PROFILE_KEY]?.let { raw ->
                     runCatching { json.decodeFromString<CachedProfile>(raw) }.getOrNull()?.toDomain()
                 }
