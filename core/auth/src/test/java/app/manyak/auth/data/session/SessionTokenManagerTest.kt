@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.SerializationException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -78,6 +79,21 @@ class SessionTokenManagerTest {
             val manager = manager(api, FakeTokenStorage(expiredSession()), this, signal)
 
             assertEquals(TokenAccess.TemporarilyUnavailable, manager.accessToken())
+            assertTrue(signal.notices.isEmpty())
+        }
+
+    @Test
+    fun `재발급 응답 본문을 해석하지 못하면 이 요청만 실패하고 세션을 유지한다`() =
+        runTest {
+            val api = FakeAuthApi { throw SerializationException("Field 'refreshToken' is required") }
+            val signal = RecordingSessionEndSignal()
+            val manager = manager(api, FakeTokenStorage(expiredSession()), this, signal)
+
+            assertEquals(TokenAccess.TemporarilyUnavailable, manager.accessToken())
+            assertEquals(
+                TokenAccess.TemporarilyUnavailable,
+                manager.refreshAfterUnauthorized(manager.currentGeneration),
+            )
             assertTrue(signal.notices.isEmpty())
         }
 

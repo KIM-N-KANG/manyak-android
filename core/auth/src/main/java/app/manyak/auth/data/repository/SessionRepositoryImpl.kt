@@ -7,6 +7,8 @@ import app.manyak.auth.data.api.dto.SocialAuthResponseDto
 import app.manyak.auth.data.api.dto.SocialLoginRequestDto
 import app.manyak.auth.data.api.dto.TokenResponseDto
 import app.manyak.auth.data.api.dto.requiredOrNull
+import app.manyak.auth.data.datastore.JournalReadResult
+import app.manyak.auth.data.datastore.TerminationJournalStore
 import app.manyak.auth.data.provider.SocialIdTokenProvider
 import app.manyak.auth.data.session.SessionStateHolder
 import app.manyak.auth.data.session.SessionTokenManager
@@ -56,6 +58,7 @@ class SessionRepositoryImpl
         private val userApi: AccountApi,
         private val tokenManager: SessionTokenManager,
         private val tokenStorage: TokenStorage,
+        private val journalStore: TerminationJournalStore,
         private val providers: Map<AuthProvider, @JvmSuppressWildcards SocialIdTokenProvider>,
         private val stateHolder: SessionStateHolder,
         private val gate: SessionGate,
@@ -164,16 +167,26 @@ class SessionRepositoryImpl
 
         private suspend fun restoreSession(work: AuthWork): SessionRestoreResult {
             repeat(TOKEN_READ_ATTEMPTS) { attempt ->
-                when (tokenStorage.read()) {
-                    TokenReadResult.Absent -> return publishRestored(work, isMember = false)
-                    is TokenReadResult.Available -> return publishRestored(work, isMember = true)
+                when (journalStore.readState()) {
+                    JournalReadResult.Absent -> Unit
+                    // 재개 판정 뒤에 저널이 보였다. 종료 흐름이 이어받게 넘긴다.
+                    is JournalReadResult.Available -> return SessionRestoreResult.CLEANUP_REQUIRED
+                    // 정리가 어디서 멈췄는지 모른다. 토큰이 이미 지워졌을 수 있어 토큰만 보고 판정하지 않는다.
+                    JournalReadResult.Unreadable -> {
+                        delay(readBackoffMillis(attempt))
+                        return@repeat
+                    }
+                }
+                when (val read = tokenStorage.read()) {
+                    TokenReadResult.Absent, is TokenReadResult.Available ->
+                        return publishRestored(work, isMember = read is TokenReadResult.Available)
                     // 손상은 토큰만의 문제가 아니다. 프로필 캐시·제공자 상태·device_id 까지 함께 지워야 한다.
                     TokenReadResult.Corrupt -> return SessionRestoreResult.CLEANUP_REQUIRED
                     // 읽기 실패는 일시적일 수 있다. 유한하게 다시 읽어 본 뒤에야 정리로 넘긴다.
                     TokenReadResult.Unavailable -> delay(readBackoffMillis(attempt))
                 }
             }
-            // 저장소를 끝내 읽지 못했다. 토큰을 쓸 수 없는 세션이므로 정리로 넘긴다.
+            // 저장소를 끝내 읽지 못했다. 토큰을 쓸 수 없거나 정리가 남았을 수 있으므로 정리로 넘긴다.
             return SessionRestoreResult.CLEANUP_REQUIRED
         }
 

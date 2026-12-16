@@ -22,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
@@ -171,6 +172,9 @@ class SessionTokenManager
                     } catch (_: IOException) {
                         // 네트워크 실패로 세션을 폐기하지 않는다. 연결이 불안정한 곳에서 앱을 열 때마다 로그아웃된다.
                         return@withAuthWork RefreshOutcome.TransientFailure
+                    } catch (_: SerializationException) {
+                        // 배포 중 프록시가 돌려준 HTML 200 같은 응답이다. 인터셉터 밖으로 던지면 OkHttp 스레드에서 앱이 종료된다.
+                        return@withAuthWork RefreshOutcome.TransientFailure
                     }
                 val issued = response.body()
                 if (!response.isSuccessful || issued == null) return@withAuthWork response.toFailureOutcome()
@@ -220,7 +224,7 @@ sealed interface RefreshOutcome {
         val accessToken: String,
     ) : RefreshOutcome
 
-    /** 네트워크 실패. 세션을 유지한다. */
+    /** 네트워크 실패나 해석할 수 없는 응답. 세션을 유지한다. */
     data object TransientFailure : RefreshOutcome
 
     /** 재로그인이 필요하다. 종료 신호는 이미 보냈다. */

@@ -1,16 +1,17 @@
 package app.manyak.auth.data.datastore
 
-import android.util.Base64
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import app.manyak.auth.data.crypto.KeystoreCipher
+import app.manyak.auth.data.crypto.OpenResult
+import app.manyak.auth.data.crypto.TokenCipher
 import app.manyak.auth.data.di.AuthTokenDataStore
 import app.manyak.auth.data.session.TokenAnchors
 import app.manyak.auth.data.session.TokenReadResult
 import app.manyak.auth.data.session.TokenStorage
 import app.manyak.common.data.di.IoDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -39,9 +40,13 @@ class AuthTokenStore
     @Inject
     constructor(
         @param:AuthTokenDataStore private val dataStore: DataStore<Preferences>,
-        private val cipher: KeystoreCipher,
+        private val cipher: TokenCipher,
         @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) : TokenStorage {
+        /** 마지막으로 연 암호문과 그 세션. 보호 요청마다 Keystore 복호화를 반복하지 않게 한다. */
+        @Volatile
+        private var opened: OpenedSession? = null
+
         /**
          * 손상을 여기서 지우지 않고 [TokenReadResult.Corrupt] 로 알린다.
          *
@@ -49,22 +54,30 @@ class AuthTokenStore
          * 없음"으로 돌려주면 이전 사용자의 프로필 캐시·제공자 상태·`device_id` 가 남은 채 인증 화면이
          * 열린다. 폐기 범위를 정하는 것은 세션 종료 흐름의 몫이므로 판정만 올린다.
          *
-         * 읽기 자체의 실패는 손상과 구분해 [TokenReadResult.Unavailable] 로 돌려준다 — 예외를
-         * 그대로 올리면 앱 시작 코루틴이 죽어 상태가 미확정에 갇힌다.
+         * 읽기 자체의 실패와 Keystore 의 일시 오류는 손상과 구분해 [TokenReadResult.Unavailable] 로
+         * 돌려준다. 예외를 그대로 올리면 앱 시작 코루틴이 죽어 상태가 미확정에 갇힌다.
          */
         override suspend fun read(): TokenReadResult =
             withContext(ioDispatcher) {
-                val encoded =
-                    runCatching { dataStore.data.first()[SESSION_KEY] }
-                        .getOrElse { return@withContext TokenReadResult.Unavailable }
-                        ?: return@withContext TokenReadResult.Absent
-                val decoded =
-                    runCatching { Base64.decode(encoded, Base64.NO_WRAP) }
-                        .getOrNull()
-                        ?.let(cipher::decrypt)
-                        ?.let(::decodePayload)
-                        ?: return@withContext TokenReadResult.Corrupt
-                TokenReadResult.Available(decoded.toStoredSession())
+                val preferences =
+                    runCatching { dataStore.data.first() }.getOrElse { failure ->
+                        if (failure is CancellationException) throw failure
+                        return@withContext TokenReadResult.Unavailable
+                    }
+                if (preferences[CORRUPTION_MARKER] == true) return@withContext TokenReadResult.Corrupt
+                val sealed = preferences[SESSION_KEY] ?: return@withContext TokenReadResult.Absent
+                // 같은 암호문은 같은 세션이다. 회전마다 IV 가 새로 뽑혀 암호문도 바뀌므로 옛 토큰이 나올 수 없다.
+                opened?.takeIf { it.sealed == sealed }?.let { return@withContext TokenReadResult.Available(it.session) }
+                when (val result = cipher.open(sealed)) {
+                    OpenResult.Unavailable -> TokenReadResult.Unavailable
+                    OpenResult.Corrupt -> TokenReadResult.Corrupt
+                    is OpenResult.Opened ->
+                        decodePayload(result.plain)
+                            ?.toStoredSession()
+                            ?.also { opened = OpenedSession(sealed, it) }
+                            ?.let(TokenReadResult::Available)
+                            ?: TokenReadResult.Corrupt
+                }
             }
 
         /** 원자적으로 한 번에 쓴다. 암호화나 쓰기가 실패하면 false 이며, 호출부는 세션을 종료해야 한다. */
@@ -72,10 +85,11 @@ class AuthTokenStore
             withContext(ioDispatcher) {
                 val payload = StoredSessionPayload.from(session)
                 val plain = json.encodeToString(payload).encodeToByteArray()
-                val encrypted = cipher.encrypt(plain) ?: return@withContext false
+                val sealed = cipher.seal(plain) ?: return@withContext false
                 runCatching {
                     dataStore.edit { preferences ->
-                        preferences[SESSION_KEY] = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+                        preferences[SESSION_KEY] = sealed
+                        preferences.remove(CORRUPTION_MARKER)
                     }
                 }.isSuccess
             }
@@ -83,7 +97,14 @@ class AuthTokenStore
         /** 토큰과 모든 만료 판정 앵커를 지운다. 여러 번 실행해도 안전하고, 실패는 그대로 돌려준다. */
         override suspend fun clear(): Boolean =
             withContext(ioDispatcher) {
-                val removed = runCatching { dataStore.edit { it.remove(SESSION_KEY) } }.isSuccess
+                val removed =
+                    runCatching {
+                        dataStore.edit { preferences ->
+                            preferences.remove(SESSION_KEY)
+                            preferences.remove(CORRUPTION_MARKER)
+                        }
+                    }.isSuccess
+                opened = null
                 // 레코드가 남아 있는데 키만 지우면 다음 읽기가 손상으로 잡혀 정리가 다시 돈다.
                 if (removed) cipher.destroyKey()
                 removed
@@ -131,6 +152,11 @@ class AuthTokenStore
                     )
             }
         }
+
+        private class OpenedSession(
+            val sealed: String,
+            val session: StoredSession,
+        )
 
         private companion object {
             val SESSION_KEY = stringPreferencesKey("session")

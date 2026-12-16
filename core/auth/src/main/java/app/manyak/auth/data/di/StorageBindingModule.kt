@@ -1,5 +1,7 @@
 package app.manyak.auth.data.di
 
+import app.manyak.auth.data.crypto.KeystoreCipher
+import app.manyak.auth.data.crypto.TokenCipher
 import app.manyak.auth.data.datastore.AuthTokenStore
 import app.manyak.auth.data.session.AndroidSessionClock
 import app.manyak.auth.data.session.SessionClock
@@ -20,4 +22,8 @@ abstract class StorageBindingModule {
     @Binds
     @Singleton
     abstract fun bindTokenStorage(impl: AuthTokenStore): TokenStorage
+
+    @Binds
+    @Singleton
+    abstract fun bindTokenCipher(impl: KeystoreCipher): TokenCipher
 }
