@@ -1,20 +1,14 @@
 package app.manyak.my.profile.presentation.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import app.manyak.common.entity.auth.AuthProvider
-import app.manyak.designsystem.component.ManyakProgressIndicator
+import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.labelRes
@@ -54,7 +48,13 @@ internal fun AccountLinkConfirmDialog(
             )
         },
         text = { ConfirmDescription(currentLabel = currentLabel, targetLabel = targetLabel) },
-        confirmButton = { ConfirmActionButton(inProgress = inProgress, onConfirm = onConfirm) },
+        confirmButton = {
+            ManyakPrimaryButton(
+                label = stringResource(MyR.string.my_link_confirm_action),
+                onClick = onConfirm,
+                loading = inProgress,
+            )
+        },
         dismissButton = {
             ManyakTextButton(onClick = onDismiss, enabled = !inProgress) {
                 Text(
@@ -82,40 +82,6 @@ private fun ConfirmDescription(
         )
         DialogBodyText(stringResource(MyR.string.my_link_confirm_reauth, currentLabel, targetLabel))
         DialogBodyText(stringResource(MyR.string.my_link_confirm_irreversible))
-    }
-}
-
-@Composable
-private fun ConfirmActionButton(
-    inProgress: Boolean,
-    onConfirm: () -> Unit,
-) {
-    Button(
-        onClick = onConfirm,
-        enabled = !inProgress,
-        shape = ManyakTheme.shapes.control,
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor = ManyakTheme.colors.brand,
-                contentColor = ManyakTheme.colors.textInverse,
-                disabledContainerColor = ManyakTheme.colors.brand,
-                disabledContentColor = ManyakTheme.colors.textInverse,
-            ),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            // 진행 중에도 라벨 자리를 유지해 버튼 폭이 스피너 폭으로 줄지 않게 한다.
-            Text(
-                modifier = Modifier.alpha(if (inProgress) 0f else 1f),
-                text = stringResource(MyR.string.my_link_confirm_action),
-                style = ManyakTheme.typography.labelLarge,
-            )
-            if (inProgress) {
-                ManyakProgressIndicator(
-                    modifier = Modifier.size(ManyakTheme.sizes.icon),
-                    color = ManyakTheme.colors.textInverse,
-                )
-            }
-        }
     }
 }
 
@@ -149,20 +115,7 @@ internal fun LinkedToOtherUserDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = ManyakTheme.shapes.control,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = ManyakTheme.colors.brand,
-                        contentColor = ManyakTheme.colors.textInverse,
-                    ),
-            ) {
-                Text(
-                    text = stringResource(MyR.string.common_confirm),
-                    style = ManyakTheme.typography.labelLarge,
-                )
-            }
+            ManyakPrimaryButton(label = stringResource(MyR.string.common_confirm), onClick = onDismiss)
         },
     )
 }

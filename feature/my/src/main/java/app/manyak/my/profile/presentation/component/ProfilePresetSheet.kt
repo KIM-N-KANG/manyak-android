@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.ManyakBottomSheet
 import app.manyak.designsystem.component.SkeletonPlaceholder
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.component.selectionRing
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.profile.entity.ProfilePreset
@@ -77,7 +77,8 @@ internal fun ProfilePresetSheet(
                     )
 
                 ProfileEditLoad.LOADING -> {
-                    val alpha = rememberSkeletonPulseAlpha()
+                    val pulse = rememberSkeletonPulse()
+                    val alpha = { pulse.value }
                     PresetGrid(items = List(SKELETON_COUNT) { it }) { _, modifier ->
                         SkeletonPlaceholder(alpha = alpha, modifier = modifier)
                     }

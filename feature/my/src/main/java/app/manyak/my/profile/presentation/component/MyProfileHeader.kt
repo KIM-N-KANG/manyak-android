@@ -42,7 +42,7 @@ import app.manyak.common.entity.user.UserProfile
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.chipLogoTint
 import app.manyak.my.presentation.component.labelRes
@@ -77,13 +77,9 @@ internal fun ProfileHeader(
         val showsSkeleton = isLoading && profile == null
         // 골격이 차지하는 자리는 처음부터 두고, 금방 끝나는 조회에서 스쳐 지나가지 않게 지연 구간에는 투명하게 둔다.
         val skeletonVisible = rememberDelayedProgressVisibility(showsSkeleton)
-        val skeletonAlpha =
-            when {
-                !showsSkeleton -> null
-                skeletonVisible -> rememberSkeletonPulseAlpha()
-                else -> 0f
-            }
-        if (skeletonAlpha != null) {
+        val pulse = if (showsSkeleton && skeletonVisible) rememberSkeletonPulse() else null
+        val skeletonAlpha = { pulse?.value ?: 0f }
+        if (showsSkeleton) {
             SkeletonPlaceholder(alpha = skeletonAlpha, modifier = Modifier.size(ProfileAvatarSize))
         } else {
             ProfileAvatar(profile = profile)
@@ -92,7 +88,7 @@ internal fun ProfileHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.inline),
         ) {
-            if (skeletonAlpha != null) {
+            if (showsSkeleton) {
                 SkeletonTextLine(
                     alpha = skeletonAlpha,
                     style = ManyakTheme.typography.titleMediumStrong,

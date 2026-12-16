@@ -2,20 +2,14 @@ package app.manyak.notification.consent.presentation
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -26,7 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.designsystem.component.ManyakBottomSheet
-import app.manyak.designsystem.component.ManyakProgressIndicator
+import app.manyak.designsystem.component.ManyakPrimaryButton
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notification.settings.entity.PushSettings
@@ -137,34 +131,12 @@ private fun MarketingConsentActions(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.compact),
     ) {
-        Button(
+        ManyakPrimaryButton(
             modifier = Modifier.fillMaxWidth().heightIn(min = ManyakTheme.sizes.control),
+            label = stringResource(NotificationR.string.notification_consent_accept),
             onClick = onAccept,
-            enabled = !isSubmitting,
-            shape = ManyakTheme.shapes.control,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = ManyakTheme.colors.brand,
-                    contentColor = ManyakTheme.colors.textInverse,
-                    disabledContainerColor = ManyakTheme.colors.brand,
-                    disabledContentColor = ManyakTheme.colors.textInverse,
-                ),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                // 진행 중에도 라벨 자리를 유지해 버튼 폭이 스피너 폭으로 줄지 않게 한다.
-                Text(
-                    modifier = Modifier.alpha(if (isSubmitting) 0f else 1f),
-                    text = stringResource(NotificationR.string.notification_consent_accept),
-                    style = ManyakTheme.typography.labelLarge,
-                )
-                if (isSubmitting) {
-                    ManyakProgressIndicator(
-                        modifier = Modifier.size(ManyakTheme.sizes.icon),
-                        color = ManyakTheme.colors.textInverse,
-                    )
-                }
-            }
-        }
+            loading = isSubmitting,
+        )
         ManyakTextButton(
             modifier = Modifier.fillMaxWidth().heightIn(min = ManyakTheme.sizes.control),
             onClick = onDecline,

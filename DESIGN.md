@@ -36,7 +36,7 @@
 
 | 분류 | `component/`의 공개 API |
 | --- | --- |
-| 버튼 | `ManyakNeutralButton`, `ManyakTextButton`, `ManyakIconButton`, `ManyakMoreButton`, `ManyakAddButton`, `ManyakInfoTooltipButton` |
+| 버튼 | `ManyakPrimaryButton`, `ManyakNeutralButton`, `ManyakTextButton`, `ManyakIconButton`, `ManyakMoreButton`, `ManyakAddButton`, `ManyakInfoTooltipButton` |
 | 선택과 입력 | `ManyakCheckbox`, `ManyakSwitch`, `ManyakTextField`, `ManyakMultilineTextField`, `ManyakInputCounter`, `ManyakSelectField`, `ManyakSelectOption`, `ManyakSelectAction`, `Modifier.selectionRing`, `Modifier.keepKeyboardOnTap`, `Modifier.clearFocusOnTap`, `FocusScrollMargin` |
 | 시트, 창, 팝업 | `ManyakBottomSheet`, `ManyakOptionsSheet`, `ManyakOptionItem`, `ManyakDialog`, `ManyakConfirmDialog`, `ManyakDestructiveDialog`, `ManyakPopup`, `CreateTutorialDialog` |
 | 셸 | `ManyakBrandHeader`, `ManyakSectionHeader`, `ManyakDetailHeader`, `ManyakNavigationBar`, `ManyakNavigationItem`, `ManyakPullToRefreshBox`, `SystemBarIconRequests`, `BusinessInfoFooter`(홈과 마이 하단 사업자 정보) |
@@ -267,7 +267,7 @@
 
 ### 버튼
 
-- **주 버튼**: 배경 `colors.brand`, 글자 `colors.textInverse`와 `typography.labelLarge`, 모서리 `shapes.control`, 여백 세로 `spacing.compact`와 가로 `spacing.component`. 눌림은 배경만 `colors.backgroundBrandBold`. M3 슬롯 파생(primary = `backgroundBrandBold`)은 안전망이므로 기본 `Button` 색에 기대지 말고 색을 명시합니다. 주 버튼 공용 컴포저블은 아직 없고 마이와 제작 퍼널이 각자 둡니다.
+- **주 버튼**: 배경 `colors.brand`, 글자 `colors.textInverse`와 `typography.labelLarge`, 모서리 `shapes.control`, 여백 세로 `spacing.compact`와 가로 `spacing.component`. 눌림은 배경만 `colors.backgroundBrandBold`. M3 슬롯 파생(primary = `backgroundBrandBold`)은 안전망이므로 기본 `Button` 색에 기대지 말고 색을 명시합니다. 공용 컴포저블은 `ManyakPrimaryButton`입니다. 비활성은 `colors.backgroundDisabled` + `colors.textDisabled`이고, 진행 중(`loading`)에는 탭을 막되 brand 채움을 유지한 채 라벨 자리를 남기고 `sizes.icon` 스피너를 겹칩니다. 높이와 폭은 자리마다 달라 호출부가 정합니다(시트 하단은 전체 폭에 최소 `sizes.control`).
 - **파괴 버튼**: 탈퇴와 삭제. 같은 모양에 배경만 `colors.backgroundDangerBold`, 눌림 `colors.backgroundDangerBoldPressed`.
 - **중립 버튼**(`ManyakNeutralButton`): 보조 동작. 배경 `colors.backgroundNeutral`, 글자 `colors.text`, `colors.border` 1dp 경계, 눌림 `colors.backgroundNeutralPressed`. 기본 여백은 M3 버튼과 같고, `compact = true`면 `sizes.controlCompact` 높이와 `spacing.controlHorizontal` 좌우 여백입니다. 퍼널의 이전과 다시 만들기, **조회 실패 자리의 다시 시도**가 씁니다. 실패로 멈춘 자리에 브랜드 색 버튼을 두면 새로 시작하라는 권유처럼 읽힙니다.
 - **글자 버튼**(`ManyakTextButton`): 다이얼로그와 시트의 닫기, 배너의 보조 동작, 인라인 재시도. 배경 없음, `typography.labelLarge`, 색은 자리가 정합니다(닫기 `colors.textSubtle`, 진입과 재시도 브랜드 색). 모서리는 `shapes.control`입니다. M3 `TextButton` 기본은 알약이라 리플이 채움 버튼과 다른 모양으로 돕니다. 제출 중에는 비활성 `colors.textDisabled`입니다.
@@ -322,7 +322,7 @@
 셸 컴포넌트는 **M3 컴포넌트 위에 색만 얹어** 만듭니다. 인셋, 높이, 터치 타깃, 시맨틱을 직접 계산하지 않기 위해서이고 이 시스템에 없는 요소만 지웁니다.
 
 - **브랜드 헤더와 섹션 헤더**(`ManyakBrandHeader`, `ManyakSectionHeader`): 메인 탭 상단. 홈은 로고만, 나머지 탭은 제목(`typography.titleLarge`)만 둡니다. `TopAppBar` 위에 배경 `colors.surface`와 제목 색 `colors.text`를 얹고, 좌우 여백은 앱 바 기본값 16dp라 `spacing.gutter`와 같습니다. 높이는 최소 64dp이고 제목이 커지면 함께 늘어나며, 구분선과 그림자는 없습니다.
-- **하위 화면 헤더**(`ManyakDetailHeader`): 셸 밖 하위 목적지(마이 하위 화면, 이프 충전)의 앱 바. 뒤로가기와 제목(`typography.bodyLargeStrong`), 제목 옆 요소와 오른쪽 끝 표시(`trailing`, 끝을 gutter 선에 맞춤)를 둡니다. 이프 충전은 잔액 상자의 숫자가 헤더 뒤로 들어가는 만큼 오른쪽 끝에 같은 잔액을 띄웁니다. 섹션 헤더보다 한 단 작은 것은 화면 이름이 아니라 지금 보고 있는 것의 이름이라 길어질 수 있기 때문이고, 한 줄로 자릅니다. 스토리 상세와 채팅방은 각자 헤더를 그립니다.
+- **하위 화면 헤더**(`ManyakDetailHeader`): 셸 밖 하위 목적지(마이 하위 화면, 이프 충전, 공지, 알림 설정, 약관 문서, 제작 방식 선택)의 앱 바. 뒤로가기와 제목(`typography.bodyLargeStrong`), 제목 옆 요소와 오른쪽 끝 표시(`trailing`, 끝을 gutter 선에 맞춤)를 둡니다. 이프 충전은 잔액 상자의 숫자가 헤더 뒤로 들어가는 만큼 오른쪽 끝에 같은 잔액을 띄웁니다. 섹션 헤더보다 한 단 작은 것은 화면 이름이 아니라 지금 보고 있는 것의 이름이라 길어질 수 있기 때문이고, 한 줄로 자릅니다. 스토리 상세와 채팅방은 각자 헤더를 그립니다. 알림함은 같은 규격으로 직접 그리는데, 오른쪽의 모두 읽음과 설정 버튼을 `trailing`의 gutter 여백 없이 앱 바 기본 끝 여백에 두기 때문입니다.
 - **하단 탭 바**(`ManyakNavigationBar`): 홈, 채팅, 제작, 탐색, 마이 고정 5탭([공통 UI 요구사항](../knk-harness/docs/ui/2-2-REQUIREMENTS.md#2-2-1-적용-범위)). 배경 `colors.surface`, 위쪽 `colors.border` 1dp. 아이콘(`sizes.tabIcon`) 아래 이름 `typography.labelSmall`. 선택은 filled 아이콘 + `colors.text`, 비선택은 outline 아이콘 + `colors.textSubtle`이고 아이콘과 라벨이 같은 색입니다.
 - **사업자 정보 푸터**(`BusinessInfoFooter`): 홈 섹션 목록과 마이 메뉴 바로 아래에 붙는 같은 푸터. 위 내용과 48dp(`spacing.block` + `spacing.gutter`)를 푸터가 갖고, 좌우 `spacing.gutter` 안쪽에 `colors.border` 1dp 가로 구분선, 그 아래 `spacing.gutter`에 라벨과 값 쌍을 `typography.bodySmall` + `colors.textSubtle`로 쌍 단위 줄 바꿈합니다. 아래 문서 링크 세 개는 최소 `sizes.control` 높이 버튼이고 좁으면 다음 줄로 넘기고 세로선은 같은 줄의 링크 사이에만 둡니다. 바탕은 화면과 같고 화면 맨 아래로 밀지 않으며, 홈의 빈 상태와 오류 상태에서는 안내 아래 화면 끝에 둡니다. 홈 첫 로딩 골격과 골격이 뜨기 전 지연 구간에는 그리지 않습니다.
   - 라벨이 이름을 맡으므로 아이콘은 장식으로 두고 접근성 이름을 붙이지 않습니다. 둘 다 붙이면 같은 이름을 두 번 읽습니다.
@@ -345,7 +345,7 @@
 | `Tiny` | `typography.labelTiny` | 가로 `spacing.dense`, 세로 `spacing.hairline` | 18dp | 탐색 타일 장르 |
 
 - **스토리 본문**: 배경 `colors.surface`, `colors.text` + `typography.bodyReading`, 좌우 `spacing.gutter`. 마크업은 웹과 같은 규칙으로 파싱합니다(`parseTextSegments`, `parsePassageSegments`). `**…**`는 볼드, 단일 `*…*`(내레이션, 속마음)는 `colors.textNarration`입니다.
-- **골격**(`SkeletonPlaceholder`): 바탕 `colors.border`이고 한 화면의 조각이 함께 불투명도 100%와 50% 사이를 700ms씩 오가며 맥동합니다. `colors.backgroundNeutral`은 화면 바탕과 거의 같아 맥동으로 옅어지면 빈 화면과 구분되지 않습니다. 웹은 `bg-muted`라 Android 골격이 한 단계 진합니다. 골격은 실제 화면과 같은 구조와 높이로 두어 내용이 올 때 아무것도 밀리지 않게 합니다. 글줄 자리는 높이를 dp로 박지 않고 `SkeletonTextLine`(한 줄)과 `SkeletonTextLines`(여러 줄)가 같은 글꼴 롤의 빈 글을 보이지 않게 그려 실제 줄 높이와 줄 위치를 잽니다. 뱃지, 버튼, 스위치처럼 크기가 컴포넌트에서 정해지는 자리는 `SkeletonSizedBy`로 그 컴포넌트를 빈 내용으로 그려 재고, 모서리가 있는 요소는 실제와 같은 `shape`를 넘깁니다(기본은 `shapes.pill`). 첫 조회 골격은 `rememberDelayedProgressVisibility`로 300ms 뒤에만 보입니다. 탐색 칸 골격은 칸 전체를 `colors.border` 한 면으로 채우고 글줄 막대는 두지 않습니다. 실제 목록 끝에 골격을 잇는 곳은 `rememberSkeletonPulse`의 상태를 그리기 단계에서만 읽어 목록을 프레임마다 다시 구성하지 않습니다.
+- **골격**(`SkeletonPlaceholder`): 바탕 `colors.border`이고 한 화면의 조각이 함께 불투명도 100%와 50% 사이를 700ms씩 오가며 맥동합니다. `colors.backgroundNeutral`은 화면 바탕과 거의 같아 맥동으로 옅어지면 빈 화면과 구분되지 않습니다. 웹은 `bg-muted`라 Android 골격이 한 단계 진합니다. 골격은 실제 화면과 같은 구조와 높이로 두어 내용이 올 때 아무것도 밀리지 않게 합니다. 글줄 자리는 높이를 dp로 박지 않고 `SkeletonTextLine`(한 줄)과 `SkeletonTextLines`(여러 줄)가 같은 글꼴 롤의 빈 글을 보이지 않게 그려 실제 줄 높이와 줄 위치를 잽니다. 뱃지, 버튼, 스위치처럼 크기가 컴포넌트에서 정해지는 자리는 `SkeletonSizedBy`로 그 컴포넌트를 빈 내용으로 그려 재고, 모서리가 있는 요소는 실제와 같은 `shape`를 넘깁니다(기본은 `shapes.pill`). 첫 조회 골격은 `rememberDelayedProgressVisibility`로 300ms 뒤에만 보입니다. 탐색 칸 골격은 칸 전체를 `colors.border` 한 면으로 채우고 글줄 막대는 두지 않습니다. 골격 조각은 `rememberSkeletonPulse`의 값을 `{ pulse.value }` 람다로 받아 그리기 단계에서만 읽으므로, 맥동이 골격을 그린 화면이나 목록을 프레임마다 다시 구성하지 않습니다.
 - **글자 시머**(`rememberTextShimmerBrush`): 대기 문구 위를 지나가는 띠. 반폭 `sizes.shimmerBandHalfWidth`. 채팅 작성 중 문구는 `colors.textSubtlest` 글자에 `colors.textSubtlestShimmer` 띠이고, 앱 테마 설정을 따르도록 다크 여부를 직접 읽지 않고 토큰으로만 고릅니다.
 - **인물 이미지**(`CharacterImage`): 장면과 채팅 인물 이미지. 4:3 원본 전체 표시, `shapes.overlay`, 실패하면 자리를 지웁니다. 버튼 접근성 이름은 "{이름} 인물 이미지 크게 보기"입니다.
 - **전체 화면 이미지 뷰어**(`FullscreenImageViewer`): 상세 썸네일, 주변 인물과 채팅 인물 이미지가 같이 씁니다. 바탕 `colors.imageViewerScrim`, 닫기 아이콘 `colors.textInverse`. 핀치 1~5배, 팬, 더블탭 2.5배 토글이고 X, 이미지 밖 배경 탭, 시스템 뒤로가기로 닫습니다. 그림 위 탭으로 닫지 않고 배경 탭은 떼는 즉시 닫으며 두 번째 탭 대기는 그림 위 탭에만 둡니다. ([공통 UI Android 3-3](../knk-harness/docs/ui/ANDROID/3-3-LAYOUT.md#3-3-1-셸과-조작))
@@ -388,7 +388,7 @@
 - **폰트**: 번들 원본이 약 9MB입니다. 줄여야 하면 Pretendard 공식 subset 빌드로 바꿉니다.
 - **웹과 값 비교**: 생성기가 저장소 밖에 있고 웹은 자체 CSS 변수를 써서 두 클라이언트의 값이 갈리는지 사람이 확인해야 합니다. 다크 보조 글자 두 단계(`textSubtlest`, `textDisabled`)는 앱이 웹보다 밝습니다.
 - **모션**: 눌림은 색 변화로만 정의되어 있고 골격 맥동 같은 나머지 모션은 그 컴포넌트에 있습니다. 여러 곳이 같은 시간을 쓰게 되면 `motion`에 단계를 더합니다.
-- **주 버튼**: 공용 컴포저블이 없어 마이와 제작 퍼널이 각자 둡니다.
+- **주 버튼**: `ManyakPrimaryButton`과 모습이 달라 각자 조립하는 brand 버튼이 남아 있습니다. 진행 중에도 비활성 색으로 바뀌는 마이 `MyPrimaryButton`, 제작 퍼널 `FunnelPrimaryButton`, 업데이트 안내, 이프 충전 탭, 비활성 색을 지정하지 않아 M3 기본 회색으로 비활성되는 약관 동의 재시도 버튼, 여백이 다른 채팅 시작 버튼, 위험 색과 진행 중 설명을 함께 쓰는 확인 다이얼로그, 로그아웃 중에도 스피너 없이 brand를 유지하는 약관 동의 제출 버튼입니다. 진행 중 색과 여백을 하나로 정하면 함께 옮깁니다.
 
 ## 갱신 지침
 

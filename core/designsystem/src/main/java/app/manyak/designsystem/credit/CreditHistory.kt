@@ -7,14 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,9 +22,8 @@ import app.manyak.designsystem.component.LoadFailedContent
 import app.manyak.designsystem.component.LoadMoreFooter
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
-import kotlinx.coroutines.flow.distinctUntilChanged
 import app.manyak.designsystem.R as DesignsystemR
 
 /**
@@ -68,30 +62,6 @@ fun <T> LazyListScope.creditHistoryItems(
                 item { LoadMoreFooter(isLoading = isLoadingMore, onRetry = onLoadMore) }
             }
         }
-    }
-}
-
-/**
- * 목록 끝에 닿으면 다음 페이지를 잇는다. [enabled] 는 실패한 뒤 거짓이 되어야 한다. 끝에 머무는 동안
- * 같은 실패를 반복하게 되므로 그 자리에서는 재시도 버튼이 이어받는다.
- */
-@Composable
-fun LoadMoreWhenListEnds(
-    listState: LazyListState,
-    enabled: Boolean,
-    onLoadMore: () -> Unit,
-) {
-    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
-
-    // 스크롤 위치를 컴포지션에서 읽으면 프레임마다 다시 그린다. 배치 정보는 효과 안에서만 본다.
-    LaunchedEffect(listState, enabled) {
-        if (!enabled) return@LaunchedEffect
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            val lastIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
-            lastIndex >= layout.totalItemsCount - 1
-        }.distinctUntilChanged()
-            .collect { reachedEnd -> if (reachedEnd) currentOnLoadMore() }
     }
 }
 
@@ -163,7 +133,8 @@ private fun EmptyCreditHistory(modifier: Modifier = Modifier) {
 private fun CreditHistorySkeleton(modifier: Modifier = Modifier) {
     if (!rememberDelayedProgressVisibility(inProgress = true)) return
     val description = stringResource(DesignsystemR.string.credit_history_loading)
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
 
     Column(
         modifier =
@@ -179,7 +150,7 @@ private fun CreditHistorySkeleton(modifier: Modifier = Modifier) {
 /** 대상 제목이 있는 줄(채팅, 스토리 완성 같은 소모)이 내역 대부분이라 사유, 대상, 날짜 세 줄로 둔다. */
 @Composable
 private fun RowPlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val typography = ManyakTheme.typography

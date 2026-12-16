@@ -26,7 +26,7 @@ import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryBadgeScale
 import app.manyak.designsystem.component.StoryGenreBadge
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.studio.R as StudioR
 
@@ -57,7 +57,8 @@ internal fun MyStoryPlaceholders(
     withSectionTitle: Boolean = false,
 ) {
     val description = stringResource(StudioR.string.studio_loading)
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
 
     Column(modifier = modifier.semantics { contentDescription = description }) {
         if (withSectionTitle) {
@@ -82,7 +83,7 @@ internal fun MyStoryPlaceholders(
 
 @Composable
 private fun CardPlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -119,7 +120,7 @@ private fun CardPlaceholder(
 /** 제목 줄, 소개 두 줄, 뱃지 줄. 카드와 같은 순서와 줄마다 다른 위 여백으로 쌓인다. */
 @Composable
 private fun TextLinesPlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -149,7 +150,7 @@ private fun TextLinesPlaceholder(
  * 같은 정렬로 버튼 자리를 비워 두어야 아래 소개와 뱃지 막대가 실제 줄 위치에 온다.
  */
 @Composable
-private fun TitleRowPlaceholder(alpha: Float) {
+private fun TitleRowPlaceholder(alpha: () -> Float) {
     val titleStyle = ManyakTheme.typography.bodyLargeStrong
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -169,7 +170,7 @@ private fun TitleRowPlaceholder(alpha: Float) {
 /** 제작일 자리. 카드와 같이 오른쪽 끝에 붙고, 높이는 메타 칩의 글줄이 정한다. */
 @Composable
 private fun MetaLinePlaceholder(
-    alpha: Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -41,7 +41,7 @@ import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.credit.CreditAmountText
 import app.manyak.designsystem.theme.ManyakTheme
 import java.text.NumberFormat
@@ -239,14 +239,15 @@ private fun ProductSkeleton(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(ManyakTheme.spacing.gutter),
     ) {
         if (showSkeleton) {
-            val alpha = rememberSkeletonPulseAlpha()
+            val pulse = rememberSkeletonPulse()
+            val alpha = { pulse.value }
             repeat(SKELETON_ROW_COUNT) { ProductRowSkeleton(alpha = alpha) }
         }
     }
 }
 
 @Composable
-private fun ProductRowSkeleton(alpha: Float) {
+private fun ProductRowSkeleton(alpha: () -> Float) {
     val amountStyle = ManyakTheme.typography.bodyLarge
     val markWidth = with(LocalDensity.current) { amountStyle.fontSize.toDp() }
     Row(

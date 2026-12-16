@@ -53,7 +53,7 @@ import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonPlaceholder
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.presentation.component.MyFieldLabel
 import app.manyak.my.presentation.component.MyFieldMessage
@@ -167,7 +167,8 @@ private fun ProfileEditEffects(
 @Composable
 private fun ProfileEditSkeleton(modifier: Modifier = Modifier) {
     val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
-    val alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f
+    val pulse = if (showSkeleton) rememberSkeletonPulse() else null
+    val alpha = { pulse?.value ?: 0f }
     Column(
         modifier =
             modifier

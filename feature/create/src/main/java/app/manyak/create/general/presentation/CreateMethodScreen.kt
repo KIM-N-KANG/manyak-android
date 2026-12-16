@@ -17,11 +17,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,10 +34,8 @@ import androidx.compose.ui.unit.dp
 import app.manyak.analytics.entity.AnalyticsEvent
 import app.manyak.analytics.presentation.LocalAnalytics
 import app.manyak.create.R
-import app.manyak.designsystem.component.ManyakIconButton
+import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.theme.ManyakTheme
-import app.manyak.common.R as CommonR
-import app.manyak.designsystem.R as DesignsystemR
 
 /**
  * 선택지 카드 한 장의 높이 범위. 카드는 남는 높이를 반씩 채우되 웹과 같이 375×667 화면에서 헤더(56dp) 아래가
@@ -50,7 +45,6 @@ import app.manyak.designsystem.R as DesignsystemR
 private val OptionMinHeight = (667.dp - 56.dp - 32.dp) / 2
 private val OptionMaxHeight = (924.dp - 56.dp - 64.dp) / 2
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateMethodScreen(
     onClose: () -> Unit,
@@ -64,24 +58,7 @@ fun CreateMethodScreen(
     val reducedMotion =
         remember(resolver) { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        TopAppBar(
-            title = {
-                Text(
-                    stringResource(R.string.general_method_title),
-                    style = ManyakTheme.typography.bodyLargeStrong,
-                    color = ManyakTheme.colors.text,
-                )
-            },
-            navigationIcon = {
-                ManyakIconButton(
-                    iconRes = DesignsystemR.drawable.ic_arrow_back,
-                    contentDescription = stringResource(CommonR.string.common_back),
-                    onClick = onClose,
-                )
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = ManyakTheme.colors.surface),
-        )
+        ManyakDetailHeader(titleRes = R.string.general_method_title, onBack = onClose)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val gap = ManyakTheme.spacing.gutter
             val optionHeight = ((maxHeight - gap * 2) / 2).coerceIn(OptionMinHeight, OptionMaxHeight)

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -150,18 +148,11 @@ private fun TutorialButtons(
                 Text(text = secondaryLabel, style = ManyakTheme.typography.labelLarge, color = ManyakTheme.colors.text)
             }
         }
-        Button(
-            onClick = onPrimary,
+        ManyakPrimaryButton(
             modifier = Modifier.heightIn(min = ManyakTheme.sizes.controlCompact),
-            shape = ManyakTheme.shapes.control,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = ManyakTheme.colors.brand,
-                    contentColor = ManyakTheme.colors.textInverse,
-                ),
-        ) {
-            Text(text = primaryLabel, style = ManyakTheme.typography.labelLarge)
-        }
+            label = primaryLabel,
+            onClick = onPrimary,
+        )
     }
 }
 

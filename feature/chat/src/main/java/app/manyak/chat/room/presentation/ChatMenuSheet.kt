@@ -40,6 +40,7 @@ import app.manyak.common.presentation.credit.dateLine
 import app.manyak.common.presentation.credit.isEarned
 import app.manyak.common.presentation.credit.reasonLabel
 import app.manyak.common.presentation.credit.subtitle
+import app.manyak.designsystem.component.LoadMoreWhenListEnds
 import app.manyak.designsystem.component.ManyakBottomSheet
 import app.manyak.designsystem.component.ManyakIconButton
 import app.manyak.designsystem.component.ManyakOptionItem
@@ -49,7 +50,6 @@ import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.credit.CreditBalanceCard
 import app.manyak.designsystem.credit.CreditHistoryRow
-import app.manyak.designsystem.credit.LoadMoreWhenListEnds
 import app.manyak.designsystem.credit.creditHistoryItems
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.report.presentation.StoryReportAction

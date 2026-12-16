@@ -8,14 +8,18 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 
 /**
  * 자리표시 숫자에 얹는 옅어짐. 골격을 깔아 두고 값을 기다리는 자리라 조회 중 목록과 같은 맥박을 쓴다.
- * 값이 도착하면 [pending] 이 false 가 되어 애니메이션이 조합에서 빠진다.
+ * 값이 도착하면 [pending] 이 false 가 되어 애니메이션이 조합에서 빠진다. 돌려준 값은 그리기 단계에서 읽어야
+ * 맥동이 부른 쪽을 프레임마다 다시 구성하지 않는다.
  */
 @Composable
-fun creditAmountAlpha(pending: Boolean): Float = if (pending) rememberSkeletonPulseAlpha() else 1f
+fun creditAmountAlpha(pending: Boolean): () -> Float {
+    val pulse = if (pending) rememberSkeletonPulse() else null
+    return { pulse?.value ?: 1f }
+}
 
 /**
  * 이프 수치 하나가 문장 가운데 들어간 문구. 값을 아직 모르면 [amount] 자리만 맥동하고 나머지 글은 그대로 둔다.
@@ -32,7 +36,8 @@ fun creditAmountSentence(
     color: Color,
 ): AnnotatedString {
     val template = stringResource(templateRes)
-    val amountAlpha = creditAmountAlpha(pending)
+    // 문장 가운데 수치의 글자색에 얹는 투명도라 그리기 단계로 미룰 수 없다.
+    val amountAlpha = creditAmountAlpha(pending).invoke()
     val amountStart = template.indexOf(AMOUNT_ARGUMENT)
     if (amountStart < 0) return AnnotatedString(template)
     return buildAnnotatedString {

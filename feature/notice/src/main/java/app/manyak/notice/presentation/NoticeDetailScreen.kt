@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.manyak.designsystem.component.LoadFailedContent
+import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakNeutralButton
 import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonSizedBy
@@ -35,7 +36,7 @@ import app.manyak.designsystem.component.SkeletonTextLines
 import app.manyak.designsystem.component.StoryBadgeScale
 import app.manyak.designsystem.component.StoryGenreBadge
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notice.entity.NoticeDetail
 import app.manyak.notice.R as NoticeR
@@ -56,7 +57,7 @@ fun NoticeDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Column(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        NoticeTopBar(onBack = onBack)
+        ManyakDetailHeader(titleRes = NoticeR.string.notice_title, onBack = onBack)
         NoticeDetailContent(
             state = state,
             onBackToList = onBack,
@@ -172,7 +173,8 @@ private fun NoticeNotFound(
 /** 상세 골격. 태그 배지, 제목, 게시일, 본문을 실제 상세와 같은 간격으로 둔다. 공지는 대부분 태그가 있어 배지 자리를 늘 둔다. */
 @Composable
 private fun NoticeDetailSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonPulseAlpha()
+    val pulse = rememberSkeletonPulse()
+    val alpha = { pulse.value }
     val loading = stringResource(NoticeR.string.notice_list_loading)
     Column(
         modifier =

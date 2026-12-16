@@ -25,10 +25,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,16 +52,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.presentation.error.messageResOrNull
 import app.manyak.designsystem.component.LoadFailedContent
+import app.manyak.designsystem.component.ManyakDetailHeader
 import app.manyak.designsystem.component.ManyakIconButton
 import app.manyak.designsystem.component.ManyakSwitch
 import app.manyak.designsystem.component.ManyakTextButton
 import app.manyak.designsystem.component.SkeletonSizedBy
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.notification.consent.presentation.ConsentNoticeDialog
 import app.manyak.notification.settings.entity.PushSettings
-import app.manyak.common.R as CommonR
 import app.manyak.designsystem.R as DesignsystemR
 import app.manyak.notification.R as NotificationR
 
@@ -104,7 +101,7 @@ fun NotificationSettingsScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        NotificationSettingsHeader(onBack = onBack)
+        ManyakDetailHeader(titleRes = NotificationR.string.notification_settings_title, onBack = onBack)
         NotificationSettingsContent(
             state = state,
             onIntent = viewModel::onIntent,
@@ -118,38 +115,6 @@ fun NotificationSettingsScreen(
             onDismiss = { viewModel.onIntent(NotificationSettingsIntent.DismissNotice) },
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NotificationSettingsHeader(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    TopAppBar(
-        modifier = modifier,
-        title = {
-            Text(
-                text = stringResource(NotificationR.string.notification_settings_title),
-                style = ManyakTheme.typography.bodyLargeStrong,
-                color = ManyakTheme.colors.text,
-            )
-        },
-        navigationIcon = {
-            ManyakIconButton(
-                iconRes = DesignsystemR.drawable.ic_arrow_back,
-                contentDescription = stringResource(CommonR.string.common_back),
-                onClick = onBack,
-            )
-        },
-        // 화면 루트에서 적용한 safeDrawing 인셋이 중복되지 않게 한다.
-        windowInsets = WindowInsets(0, 0, 0, 0),
-        colors =
-            TopAppBarDefaults.topAppBarColors(
-                containerColor = ManyakTheme.colors.surface,
-                titleContentColor = ManyakTheme.colors.text,
-            ),
-    )
 }
 
 @Composable
@@ -288,8 +253,9 @@ private fun SettingRow(
             // 누를 수 있는 스위치는 최소 터치 영역만큼 높게 배치된다. 같은 높이의 상자 가운데에 트랙 크기 골격을 둬야
             // 값이 와도 행 높이가 그대로다. 트랙 크기는 누를 수 없는 스위치를 그려 잰다. 지연 구간에는 자리만 둔다.
             val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
+            val pulse = if (showSkeleton) rememberSkeletonPulse() else null
             Box(modifier = Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
-                SkeletonSizedBy(alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f) {
+                SkeletonSizedBy(alpha = { pulse?.value ?: 0f }) {
                     ManyakSwitch(checked = false, onCheckedChange = null)
                 }
             }

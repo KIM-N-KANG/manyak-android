@@ -54,7 +54,7 @@ import app.manyak.designsystem.component.ManyakTextField
 import app.manyak.designsystem.component.ScrollEdgeFade
 import app.manyak.designsystem.component.SkeletonTextLine
 import app.manyak.designsystem.component.rememberDelayedProgressVisibility
-import app.manyak.designsystem.component.rememberSkeletonPulseAlpha
+import app.manyak.designsystem.component.rememberSkeletonPulse
 import app.manyak.designsystem.credit.creditAmountSentence
 import app.manyak.designsystem.theme.ManyakTheme
 import app.manyak.my.invite.entity.Invite
@@ -199,7 +199,8 @@ private fun InviteCodeCard(
                 // 코드와 함께 오는 이번 달 보상 줄까지 자리를 잡아야 상자가 커지며 아래 버튼을 밀지 않는다.
                 // 지연 구간에도 같은 크기의 빈 자리로 둔다.
                 val showSkeleton = rememberDelayedProgressVisibility(inProgress = true)
-                val alpha = if (showSkeleton) rememberSkeletonPulseAlpha() else 0f
+                val pulse = if (showSkeleton) rememberSkeletonPulse() else null
+                val alpha = { pulse?.value ?: 0f }
                 SkeletonTextLine(alpha = alpha, style = codeStyle, modifier = Modifier.width(CodeSkeletonWidth))
                 SkeletonTextLine(
                     alpha = alpha,
