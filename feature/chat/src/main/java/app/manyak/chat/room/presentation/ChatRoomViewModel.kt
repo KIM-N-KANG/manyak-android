@@ -10,19 +10,14 @@ import app.manyak.chat.domain.ChatPreferencesRepository
 import app.manyak.chat.domain.ChatRepository
 import app.manyak.chat.entity.ChatDetail
 import app.manyak.chat.entity.ChatInputMode
-import app.manyak.chat.entity.ChatModel
 import app.manyak.chat.entity.ChatStreamEvent
 import app.manyak.chat.entity.GeneratingTurn
 import app.manyak.chat.room.presentation.composer.ChatComposerState
-import app.manyak.chat.room.presentation.composer.InputBlockType
 import app.manyak.chat.room.presentation.composer.addBlock
 import app.manyak.chat.room.presentation.composer.chatTurnCost
 import app.manyak.chat.room.presentation.composer.removeBlock
 import app.manyak.chat.room.presentation.composer.updateBlock
-import app.manyak.chat.room.presentation.message.appendCharacterImage
-import app.manyak.chat.room.presentation.message.appendText
 import app.manyak.chat.room.presentation.suggestion.ChatSuggestions
-import app.manyak.chat.room.presentation.suggestion.ChoicesProgress
 import app.manyak.chat.room.presentation.suggestion.FilledSuggestion
 import app.manyak.chat.room.presentation.suggestion.SuggestionOrigin
 import app.manyak.chat.room.presentation.suggestion.chatSuggestions
@@ -31,7 +26,6 @@ import app.manyak.chat.room.presentation.suggestion.composerOrigin
 import app.manyak.chat.room.presentation.suggestion.normalizeSuggestion
 import app.manyak.chat.room.presentation.suggestion.randomSuggestionPosition
 import app.manyak.chat.room.presentation.suggestion.shouldGenerateChoices
-import app.manyak.chat.room.presentation.tour.ChatTourStep
 import app.manyak.common.domain.credit.AttendanceClaimer
 import app.manyak.common.domain.credit.CreditPolicyRepository
 import app.manyak.common.domain.credit.CreditTransactionReader
@@ -41,24 +35,13 @@ import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.domain.error.HttpStatus
 import app.manyak.common.domain.error.map
 import app.manyak.common.domain.error.serverStatus
-import app.manyak.common.domain.error.valueOrNull
 import app.manyak.common.domain.user.UserProfileRepository
-import app.manyak.common.presentation.credit.AttendanceOutcome
-import app.manyak.common.presentation.credit.CreditHistoryChange
 import app.manyak.common.presentation.credit.CreditHistoryController
-import app.manyak.common.presentation.credit.CreditHistoryUiState
 import app.manyak.common.presentation.credit.CreditShortageController
-import app.manyak.common.presentation.credit.CreditShortageUiState
-import app.manyak.common.presentation.credit.reduceCreditHistory
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.designsystem.component.isAllowedCharacterImageUrl
-import app.manyak.designsystem.text.PassageSegment
 import app.manyak.report.domain.ReportRepository
-import app.manyak.report.presentation.StoryReportAction
-import app.manyak.report.presentation.StoryReportChange
 import app.manyak.report.presentation.StoryReportController
-import app.manyak.report.presentation.StoryReportUiState
-import app.manyak.report.presentation.reduceReport
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -69,521 +52,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-/** 화면이 그리는 턴 하나 — 사용자 입력과 AI 출력의 짝. */
-data class ChatRoomTurn(
-    val id: Long,
-    val userInput: String,
-    val aiOutput: String,
-    /** 다음 행동 선택지. 화면은 마지막 턴의 것만 그린다. */
-    val choices: List<String> = emptyList(),
-    /** 이 턴에서 도달한 엔딩의 이름. */
-    val reachedEnding: String? = null,
-)
-
-/**
- * 진행 중인 턴. 확정되면 확정 턴 목록과 **한 번에** 교체된다.
- *
- * [realtimeImage] 는 **전송 시점의 스냅샷**이다 — 응답을 받는 중에 설정을 바꿔도 이미 보낸 요청은
- * 그대로라, 진행 블록의 표현도 요청과 같은 값을 따라야 한다.
- */
-data class StreamingTurn(
-    val userInput: String,
-    val realtimeImage: Boolean,
-    val segments: List<PassageSegment> = emptyList(),
-)
-
-/** 사용자 입력을 그 자리에서 고치는 중인 턴과 고치던 입력. */
-data class TurnEditing(
-    val turnId: Long,
-    val draft: String,
-)
-
-/** 원래 입력과 다른 문장이 남아 있어야 보낼 수 있다. 생성 중인지는 부르는 쪽이 따로 본다. */
-internal fun canSubmitEdit(
-    original: String,
-    draft: String,
-): Boolean = draft.isNotBlank() && draft.trim() != original.trim()
-
-/** 응답을 바꾸거나 채팅을 새로 만드는 턴 조작의 확인 창. */
-sealed interface TurnConfirm {
-    data class Regenerate(
-        val turnId: Long,
-    ) : TurnConfirm
-
-    /** [laterTurnCount] 는 고친 턴 뒤에 이어진 턴 수다. 0 이면 응답만 바뀐다. */
-    data class Edit(
-        val turnId: Long,
-        val userInput: String,
-        val laterTurnCount: Int,
-    ) : TurnConfirm
-
-    data class Fork(
-        val turnId: Long,
-    ) : TurnConfirm
-}
-
-data class ChatRoomUiState(
-    val isLoading: Boolean = true,
-    val storyTitle: String = "",
-    val prologue: String = "",
-    val turns: List<ChatRoomTurn> = emptyList(),
-    val loadFailed: Boolean = false,
-    val imageViewerUrl: String? = null,
-    val composer: ChatComposerState = ChatComposerState(),
-    val choicesEnabled: Boolean = true,
-    val realtimeImageEnabled: Boolean = false,
-    /** 이 채팅의 출력 분량. 채팅 응답 시트의 긴 응답 스위치가 바꾼다. */
-    val longResponseEnabled: Boolean = false,
-    /** 고를 수 있는 채팅 모델. 받기 전이나 실패했으면 비어 있고 헤더에 모델 버튼을 두지 않는다. */
-    val models: List<ChatModel> = emptyList(),
-    /** 이 채팅의 모델 코드. 헤더의 AI 모델 선택이 바꾼다. */
-    val model: String? = null,
-    val settingsOpen: Boolean = false,
-    val realtimeImageNudgeOpen: Boolean = false,
-    /** 턴이 0개인 방의 첫 입력 후보. */
-    val suggestedInputs: List<String> = emptyList(),
-    /** 선택지 생성의 진행 상태. 대상 턴이 마지막 턴일 때만 그린다. */
-    val choicesProgress: ChoicesProgress? = null,
-    /** 추천 입력 사용법 힌트를 아직 보지 않았는지. 이 방에 머무는 동안 값이 바뀌지 않는다. */
-    val choicesHintUnseen: Boolean = false,
-    /** 화면에 그릴 진행 블록. 응답을 다 받았는데 목록을 못 읽은 경우에는 생성이 끝난 뒤에도 남는다. */
-    val streaming: StreamingTurn? = null,
-    /** 진행 중인 생성. 있는 동안 전송을 잠근다. */
-    val generation: GenerationKind? = null,
-    /** 입력을 고치는 중인 턴. 그 턴이 목록에 없으면 편집기를 그리지 않는다. */
-    val editing: TurnEditing? = null,
-    val turnConfirm: TurnConfirm? = null,
-    /** 포크 요청 중. 성공하면 이 방이 새 방으로 바뀐다. */
-    val isForking: Boolean = false,
-    /** 삭제 요청 중. 확인 다이얼로그의 버튼을 잠근다. */
-    val isDeleting: Boolean = false,
-    /** 이 방이 참조하는 스토리. 신고·새 채팅의 대상이라 조회 전에는 진입점을 두지 않는다. 삭제된 스토리는 빈 문자열이다. */
-    val storyId: String? = null,
-    val report: StoryReportUiState = StoryReportUiState(),
-    /** 채팅 메뉴의 내 이프 카드에 보이는 잔액. 프로필을 아직 읽지 못했으면 null 이다. */
-    val creditBalance: Long? = null,
-    /** 이프 부족 시트. 닫혀 있으면 null 이다. */
-    val creditShortage: CreditShortageUiState? = null,
-    /** 채팅 메뉴가 보이는 이프 내역. 메뉴 화면이면 null 이다. */
-    val creditHistory: CreditHistoryUiState? = null,
-    /** 같은 스토리로 새 채팅을 만드는 중. 메뉴 항목을 잠그고 시트 닫기를 막는다. */
-    val isStartingNewChat: Boolean = false,
-    /** 공유 링크를 발급하는 중. 메뉴 항목을 잠그고 시트 닫기를 막는다. */
-    val isSharing: Boolean = false,
-    /** 첫 진입 안내 투어가 열려 있는지. */
-    val tourOpen: Boolean = false,
-    /** 투어가 보이고 있는 스텝의 자리. 열린 직후 화면이 첫 스텝을 고르기 전에는 null 이다. */
-    val tourStep: Int? = null,
-) {
-    val selectedModel: ChatModel?
-        get() = models.firstOrNull { candidate -> candidate.code == model }
-
-    /** 전송 잠금. */
-    val isStreaming: Boolean
-        get() = generation != null
-
-    /** 재생성이나 입력 수정이 대신하는 턴. 그 턴은 목록에서 자리를 지킨 채 [streaming] 으로 바뀐다. */
-    val replacingTurnId: Long?
-        get() = generation?.replacingTurnId
-
-    /** 입력 수정 중. 끝나면 [replacingTurnId] 부터 새 턴 하나로 바뀌므로 그 뒤의 턴을 그리지 않는다. */
-    val hidesLaterTurns: Boolean
-        get() = generation is GenerationKind.Edit
-
-    /**
-     * 입력과 전송, 턴 버튼의 잠금. 포크 중에 턴을 시작하면 방이 바뀌며 받던 응답과 쓰던 입력이 사라지므로 생성 중처럼
-     * 잠근다.
-     */
-    val isLocked: Boolean
-        get() = isStreaming || isForking
-
-    /** 참조 스토리가 남아 있어야 신고·새 채팅을 둘 수 있다. */
-    val hasStory: Boolean
-        get() = !storyId.isNullOrBlank() && storyTitle.isNotBlank()
-
-    /** 컴포저와 메시지 목록이 함께 쓰는 추천 목록. */
-    val suggestions: ChatSuggestions
-        get() = chatSuggestions(turns.lastOrNull(), suggestedInputs, choicesEnabled)
-}
-
-sealed interface ChatRoomIntent {
-    data object Retry : ChatRoomIntent
-
-    data class OpenCharacterImage(
-        val imageUrl: String,
-    ) : ChatRoomIntent
-
-    data object CloseImageViewer : ChatRoomIntent
-
-    data class PlainTextChanged(
-        val text: String,
-    ) : ChatRoomIntent
-
-    data object SituationInserted : ChatRoomIntent
-
-    data class BlockValueChanged(
-        val id: Long,
-        val value: String,
-    ) : ChatRoomIntent
-
-    data class BlockAdded(
-        val type: InputBlockType,
-    ) : ChatRoomIntent
-
-    data class BlockRemoved(
-        val id: Long,
-    ) : ChatRoomIntent
-
-    data class InputModeChanged(
-        val mode: ChatInputMode,
-    ) : ChatRoomIntent
-
-    data class ChoicesEnabledChanged(
-        val enabled: Boolean,
-    ) : ChatRoomIntent
-
-    data class RealtimeImageEnabledChanged(
-        val enabled: Boolean,
-    ) : ChatRoomIntent
-
-    data class LongResponseEnabledChanged(
-        val enabled: Boolean,
-    ) : ChatRoomIntent
-
-    data class ModelSelected(
-        val model: String,
-    ) : ChatRoomIntent
-
-    data object SettingsOpened : ChatRoomIntent
-
-    data object SettingsClosed : ChatRoomIntent
-
-    data object RealtimeImageNudgeDismissed : ChatRoomIntent
-
-    data object Sent : ChatRoomIntent
-
-    /** 추천 문장을 눌렀다. 입력창을 거치지 않고 바로 보낸다. */
-    data class SuggestionSent(
-        val position: Int,
-    ) : ChatRoomIntent
-
-    /** 채우기 버튼을 눌렀다. 입력창에 넣기만 한다. */
-    data class SuggestionFilled(
-        val position: Int,
-    ) : ChatRoomIntent
-
-    data object RandomSuggestionSent : ChatRoomIntent
-
-    /** 잠긴 입력창을 눌렀다. 응답 생성 중이면 왜 입력할 수 없는지 알린다. */
-    data object LockedComposerTapped : ChatRoomIntent
-
-    data object ChoicesRetried : ChatRoomIntent
-
-    /** 마지막 턴의 다시 생성 버튼. 쓸 수 있으면 확인 창을 연다. */
-    data class RegenerateRequested(
-        val turnId: Long,
-    ) : ChatRoomIntent
-
-    /** 사용자 입력의 입력 수정 버튼. 그 자리에 원래 입력을 채운 편집기를 연다. */
-    data class EditRequested(
-        val turnId: Long,
-    ) : ChatRoomIntent
-
-    data class EditDraftChanged(
-        val text: String,
-    ) : ChatRoomIntent
-
-    data object EditCancelled : ChatRoomIntent
-
-    /** 편집기의 보내기. 쓸 수 있으면 확인 창을 연다. */
-    data object EditSubmitted : ChatRoomIntent
-
-    /** AI 응답의 포크 버튼. 확인 창을 연다. */
-    data class ForkRequested(
-        val turnId: Long,
-    ) : ChatRoomIntent
-
-    /** 재생성, 입력 수정과 포크 확인 창의 확정. */
-    data object TurnConfirmAccepted : ChatRoomIntent
-
-    data object TurnConfirmDismissed : ChatRoomIntent
-
-    /** 확인 다이얼로그에서 삭제를 확정했다. */
-    data object DeleteConfirmed : ChatRoomIntent
-
-    /** 앱이 백그라운드로 갔다. 회전 같은 구성 변경은 들어오지 않는다. */
-    data object Backgrounded : ChatRoomIntent
-
-    /** 앱이 다시 보인다. 처음 보일 때와 구성 변경 뒤에도 들어온다. */
-    data object Foregrounded : ChatRoomIntent
-
-    /** 헤더의 채팅 메뉴를 열었다. 이프 카드가 낡은 잔액을 보이지 않게 프로필을 다시 읽는다. */
-    data object MenuOpened : ChatRoomIntent
-
-    /** 채팅 메뉴의 새 채팅 시작하기. 이 방이 참조하는 스토리로 채팅을 하나 더 만든다. */
-    data object NewChatRequested : ChatRoomIntent
-
-    /** 채팅 메뉴의 공유하기. 지금까지의 채팅을 읽기 전용 웹 링크로 발급해 공유 시트로 보낸다. */
-    data object ShareRequested : ChatRoomIntent
-
-    data class Report(
-        val action: StoryReportAction,
-    ) : ChatRoomIntent
-
-    /** 안내 투어가 [index] 자리의 스텝을 보이기 시작했다. */
-    data class TourStepShown(
-        val index: Int,
-        val step: ChatTourStep,
-    ) : ChatRoomIntent
-
-    /** 마지막 스텝에서 완료를 눌렀다. 보일 스텝이 하나도 없던 경우도 여기로 닫는다. */
-    data object TourCompleted : ChatRoomIntent
-
-    /** 건너뛰기·뒤로가기로 [index] 자리에서 투어를 닫았다. */
-    data class TourSkipped(
-        val index: Int,
-    ) : ChatRoomIntent
-
-    /** 이프 부족 시트의 버튼과 닫기. */
-    sealed interface CreditShortage : ChatRoomIntent
-
-    data object CreditShortageCharge : CreditShortage
-
-    data object CreditShortageAttendance : CreditShortage
-
-    data object CreditShortageDismissed : CreditShortage
-
-    /** 채팅 메뉴 안의 이프 내역. 시트를 닫지 않고 메뉴와 내역을 오간다. */
-    sealed interface CreditHistory : ChatRoomIntent
-
-    /** 이프 카드의 내역. 들어올 때마다 첫 페이지부터 다시 읽는다. */
-    data object CreditHistoryOpened : CreditHistory
-
-    /** 돌아가기, 뒤로가기나 시트 닫기로 내역을 떠났다. 다시 열면 메뉴부터 보인다. */
-    data object CreditHistoryClosed : CreditHistory
-
-    data object CreditHistoryRetried : CreditHistory
-
-    /** 머리글의 새로고침. 받아 둔 뒷 페이지는 버리고 첫 페이지만 다시 읽는다. */
-    data object CreditHistoryRefresh : CreditHistory
-
-    /** 목록 끝에 닿았거나 다음 페이지 재시도를 눌렀다. */
-    data object CreditHistoryLoadMore : CreditHistory
-}
-
-sealed interface ChatRoomEvent {
-    data object LoadStarted : ChatRoomEvent
-
-    data class ImageViewerChanged(
-        val imageUrl: String?,
-    ) : ChatRoomEvent
-
-    data class Loaded(
-        val storyId: String,
-        val storyTitle: String,
-        val prologue: String,
-        val turns: List<ChatRoomTurn>,
-        val suggestedInputs: List<String>,
-        val model: String?,
-        val longResponse: Boolean,
-    ) : ChatRoomEvent
-
-    data object LoadFailed : ChatRoomEvent
-
-    data class PreferencesLoaded(
-        val composer: ChatComposerState,
-        val choicesEnabled: Boolean,
-        val realtimeImageEnabled: Boolean,
-        val hintUnseen: Boolean,
-    ) : ChatRoomEvent
-
-    data class ComposerChanged(
-        val composer: ChatComposerState,
-    ) : ChatRoomEvent
-
-    data class ChoicesEnabledChanged(
-        val enabled: Boolean,
-    ) : ChatRoomEvent
-
-    data class RealtimeImageEnabledChanged(
-        val enabled: Boolean,
-    ) : ChatRoomEvent
-
-    data class LongResponseEnabledChanged(
-        val enabled: Boolean,
-    ) : ChatRoomEvent
-
-    data class ModelsLoaded(
-        val models: List<ChatModel>,
-    ) : ChatRoomEvent
-
-    data class ModelChanged(
-        val model: String?,
-    ) : ChatRoomEvent
-
-    data class SendStarted(
-        val userInput: String,
-        val composer: ChatComposerState,
-        val realtimeImage: Boolean,
-    ) : ChatRoomEvent
-
-    /**
-     * 컴포저를 거치지 않는 생성의 진행 블록을 연다. 재생성, 입력 수정과 다른 곳에서 시작한 생성의 이어받기다.
-     * [kind] 가 대신하는 턴이 있으면 그 턴을 진행 블록으로 **대체하고**, 입력 수정이면 그 뒤의 턴을 숨긴다.
-     * 이어받는 생성은 서버 확정 목록과 함께 오므로 [turns] 도 같은 사건으로 바꾼다.
-     */
-    data class GenerationStarted(
-        val turns: List<ChatRoomTurn>,
-        val userInput: String,
-        val realtimeImage: Boolean,
-        val kind: GenerationKind,
-    ) : ChatRoomEvent
-
-    /** 다시 붙은 연결이 사건을 처음부터 다시 보낸다. 쌓아 둔 본문을 비운다. */
-    data object StreamRestarted : ChatRoomEvent
-
-    data class TokensAppended(
-        val text: String,
-    ) : ChatRoomEvent
-
-    data class CharacterImageAppended(
-        val name: String,
-        val imageUrl: String,
-    ) : ChatRoomEvent
-
-    /** 확정 턴 목록과 진행 블록을 한 사건으로 바꾼다 — 두 사건으로 나누면 한 프레임 동안 화면이 수축한다. */
-    data class TurnConfirmed(
-        val turns: List<ChatRoomTurn>,
-    ) : ChatRoomEvent
-
-    data class TurnsRefreshed(
-        val turns: List<ChatRoomTurn>,
-    ) : ChatRoomEvent
-
-    /** 진행 블록을 걷고 잠금을 푼다. 낙관적으로 붙였던 사용자 밴드도 함께 사라진다. */
-    data object StreamCleared : ChatRoomEvent
-
-    /** 잠금만 푼다. 응답은 다 받았는데 확정 목록을 읽지 못한 경우다. */
-    data object StreamSettled : ChatRoomEvent
-
-    data class ChoicesRequested(
-        val turnId: Long,
-    ) : ChatRoomEvent
-
-    data class ChoicesFailed(
-        val turnId: Long,
-    ) : ChatRoomEvent
-
-    data object DeleteStarted : ChatRoomEvent
-
-    data object DeleteFailed : ChatRoomEvent
-
-    data class CreditBalanceChanged(
-        val balance: Long?,
-    ) : ChatRoomEvent
-
-    data class CreditShortageChanged(
-        val sheet: CreditShortageUiState?,
-    ) : ChatRoomEvent
-
-    data class CreditHistoryChanged(
-        val change: CreditHistoryChange,
-    ) : ChatRoomEvent
-
-    data object CreditHistoryClosed : ChatRoomEvent
-
-    data class NewChatStartChanged(
-        val inProgress: Boolean,
-    ) : ChatRoomEvent
-
-    data class ShareChanged(
-        val inProgress: Boolean,
-    ) : ChatRoomEvent
-
-    data class Report(
-        val change: StoryReportChange,
-    ) : ChatRoomEvent
-
-    data class SettingsChanged(
-        val open: Boolean,
-        val nudgeOpen: Boolean,
-    ) : ChatRoomEvent
-
-    data object TourOpened : ChatRoomEvent
-
-    data class TourStepChanged(
-        val index: Int,
-    ) : ChatRoomEvent
-
-    data object TourClosed : ChatRoomEvent
-
-    data class EditingChanged(
-        val editing: TurnEditing?,
-    ) : ChatRoomEvent
-
-    data class TurnConfirmChanged(
-        val confirm: TurnConfirm?,
-    ) : ChatRoomEvent
-
-    data class ForkChanged(
-        val inProgress: Boolean,
-    ) : ChatRoomEvent
-}
-
-sealed interface ChatRoomEffect {
-    /** [message] 가 null 이면 화면이 기본 문구를 쓴다. */
-    data class ShowStreamFailure(
-        val message: String?,
-    ) : ChatRoomEffect
-
-    /** 이프 부족 시트의 충전. 입력은 이 화면의 ViewModel 이 들고 있어 돌아오면 그대로 있다. */
-    data object OpenCreditCharge : ChatRoomEffect
-
-    /** 이프 부족 시트의 출석 결과. */
-    data class ShowAttendanceOutcome(
-        val outcome: AttendanceOutcome,
-    ) : ChatRoomEffect
-
-    /** 삭제가 끝났다. 화면이 안내하고 채팅 탭으로 돌아간다. */
-    data object ChatDeleted : ChatRoomEffect
-
-    /** 새 채팅이나 포크로 새 방이 만들어졌다. 화면이 지금 방을 새 방으로 바꿔 연다. */
-    data class NavigateToChat(
-        val chatId: String,
-    ) : ChatRoomEffect
-
-    data object ShowNewChatFailed : ChatRoomEffect
-
-    data object ShowForkFailed : ChatRoomEffect
-
-    /** 공유 링크가 발급됐다. 화면이 시트를 닫고 [turnCount] 를 넣은 문구와 함께 시스템 공유 시트로 보낸다. */
-    data class ShareLink(
-        val url: String,
-        val turnCount: Int,
-    ) : ChatRoomEffect
-
-    data object ShowShareFailed : ChatRoomEffect
-
-    data object ShowModelChangeFailed : ChatRoomEffect
-
-    data object ShowLongResponseChangeFailed : ChatRoomEffect
-
-    data object ShowDeleteFailed : ChatRoomEffect
-
-    /** 응답 생성 중에 입력창을 눌렀다. 끝나면 입력할 수 있다고 알린다. */
-    data object ShowComposerLocked : ChatRoomEffect
-
-    data object ShowReportSubmitted : ChatRoomEffect
-
-    data object ShowReportFailed : ChatRoomEffect
-}
-
 /**
  * 채팅방. 상세 조회 렌더에 더해 턴 진행(SSE)과 재생성, 입력 수정, 끊긴 생성의 이어받기, 포크, 추천 입력과
  * 선택지를 맡는다.
  *
  * 턴 진행, 재생성, 입력 수정, 이어받기가 확정 목록과 전송 잠금을 함께 바꾸므로 한 클래스에 둔다. 나누면 같은 정본을
- * 여러 곳이 고치게 된다.
+ * 여러 곳이 고치게 된다. 이 정본을 고치지 않는 투어, 모델과 긴 응답 저장, 새 채팅과 공유는 컨트롤러가 맡는다.
  */
 @Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel(assistedFactory = ChatRoomViewModel.Factory::class)
@@ -638,13 +112,39 @@ class ChatRoomViewModel
                 emit = { change -> dispatchEvent(ChatRoomEvent.CreditHistoryChanged(change)) },
             )
 
+        private val tour =
+            ChatTourController(
+                scope = viewModelScope,
+                chatId = chatId,
+                preferences = preferences,
+                analytics = analytics,
+                emit = { event -> dispatchEvent(event) },
+                isRoomEmpty = { !isGenerating && turns.isEmpty() },
+            )
+
+        private val settings =
+            ChatSettingsController(
+                scope = viewModelScope,
+                chatId = chatId,
+                repository = chatRepository,
+                emit = { event -> dispatchEvent(event) },
+                notify = { effect -> dispatchEffect(effect) },
+            )
+
+        private val menu =
+            ChatMenuController(
+                scope = viewModelScope,
+                chatId = chatId,
+                repository = chatRepository,
+                analytics = analytics,
+                emit = { event -> dispatchEvent(event) },
+                notify = { effect -> dispatchEffect(effect) },
+            )
+
         private var choicesJob: Job? = null
         private var choicesToggleJob: Job? = null
         private var regenerateCooldownJob: Job? = null
         private var deleteJob: Job? = null
-        private var newChatJob: Job? = null
-        private var shareJob: Job? = null
-        private var tourJob: Job? = null
         private var realtimeImageNudgeJob: Job? = null
         private var realtimeImageNudgePending = false
 
@@ -660,12 +160,7 @@ class ChatRoomViewModel
         private var suggestedInputs: List<String> = emptyList()
         private var choicesEnabled = true
         private var realtimeImageEnabled = false
-        private var model: String? = null
-        private var longResponse = false
-        private var models: List<ChatModel> = emptyList()
         private var hintUnseen = false
-        private var tourUnseen = false
-        private var tourOpen = false
 
         /**
          * 따라가는 생성의 수명. 화면 잠금은 이 값이 열리고 끝나는 순간 같은 사건으로 바뀐다. [streamJob] 은 수신을
@@ -706,7 +201,7 @@ class ChatRoomViewModel
                     choicesEnabled = preferences.choicesEnabled()
                     realtimeImageEnabled = preferences.realtimeImageEnabled()
                     hintUnseen = !preferences.isChoicesHintSeen()
-                    tourUnseen = !preferences.isChatTourSeen()
+                    tour.restore()
                     dispatchEvent(
                         ChatRoomEvent.PreferencesLoaded(
                             composer = composer,
@@ -805,16 +300,17 @@ class ChatRoomViewModel
                 ChatRoomIntent.Backgrounded, ChatRoomIntent.Foregrounded ->
                     onForegroundChanged(foreground = intent == ChatRoomIntent.Foregrounded)
 
-                is ChatRoomIntent.LongResponseEnabledChanged -> changeLongResponse(intent.enabled)
+                is ChatRoomIntent.LongResponseEnabledChanged -> settings.changeLongResponse(intent.enabled)
 
-                is ChatRoomIntent.ModelSelected -> changeModel(intent.model)
+                is ChatRoomIntent.ModelSelected -> settings.changeModel(intent.model)
 
                 // 실패는 캐시된 잔액을 그대로 두는 것으로 흡수한다.
                 ChatRoomIntent.MenuOpened -> viewModelScope.launch { profileRepository.refresh() }
 
-                ChatRoomIntent.NewChatRequested -> startNewChat()
+                ChatRoomIntent.NewChatRequested ->
+                    menu.startNewChat(uiState.value.storyId.takeIf { uiState.value.hasStory })
 
-                ChatRoomIntent.ShareRequested -> share()
+                ChatRoomIntent.ShareRequested -> menu.share(turnCount = turns.size)
 
                 is ChatRoomIntent.Report ->
                     report.handle(
@@ -1012,7 +508,7 @@ class ChatRoomViewModel
             loadJob =
                 viewModelScope.launch {
                     dispatchEvent(ChatRoomEvent.LoadStarted)
-                    if (models.isEmpty()) loadModels()
+                    settings.loadModels()
                     // 힌트 노출 판정이 기기 설정에 기대므로 설정을 먼저 읽는다.
                     preferencesJob?.join()
                     // 화면에 들어올 때마다 새로 읽는다. 나가 있는 동안 서버가 생성을 이어 가므로 이전에 받은 상세로는
@@ -1021,8 +517,7 @@ class ChatRoomViewModel
                         is DomainResult.Success -> {
                             turns = result.value.turns.map { turn -> turn.toUi() }
                             suggestedInputs = result.value.suggestedInputs
-                            model = result.value.model
-                            longResponse = result.value.longResponse
+                            settings.restore(result.value.model, result.value.longResponse)
                             dispatchEvent(
                                 ChatRoomEvent.Loaded(
                                     storyId = result.value.storyId,
@@ -1030,8 +525,8 @@ class ChatRoomViewModel
                                     prologue = result.value.prologue,
                                     turns = turns,
                                     suggestedInputs = suggestedInputs,
-                                    model = model,
-                                    longResponse = longResponse,
+                                    model = result.value.model,
+                                    longResponse = result.value.longResponse,
                                 ),
                             )
                             // 화면을 떠나도 서버는 생성을 마치고 체험을 쓰는데, 떠난 화면은 그 완료를 보지 못한다.
@@ -1047,7 +542,7 @@ class ChatRoomViewModel
                                 // 나가 있는 동안 저장된 턴은 선택지 없이 남아 있을 수 있다.
                                 generateChoices()
                             }
-                            if (turns.isEmpty()) scheduleTour()
+                            if (turns.isEmpty()) tour.schedule()
                         }
 
                         is DomainResult.Failure -> {
@@ -1115,88 +610,6 @@ class ChatRoomViewModel
             if (kind is GenerationKind.Edit && editing?.turnId == kind.turnId && replaced) updateEditing(null)
         }
 
-        /**
-         * 같은 스토리로 채팅을 하나 더 만든다. 성공하면 화면이 지금 방을 새 방으로 바꿔 열므로 잠금은 풀지
-         * 않는다 — 이동 중에 항목이 되살아나 두 번째 방이 만들어지면 안 된다.
-         */
-        private suspend fun startNewChat() {
-            val state = uiState.value
-            if (!state.hasStory) return
-            val storyId = state.storyId ?: return
-            if (newChatJob?.isActive == true) return
-            dispatchEvent(ChatRoomEvent.NewChatStartChanged(inProgress = true))
-            newChatJob =
-                viewModelScope.launch {
-                    when (val result = chatRepository.createChat(storyId)) {
-                        is DomainResult.Success -> dispatchEffect(ChatRoomEffect.NavigateToChat(result.value.id))
-
-                        is DomainResult.Failure -> {
-                            dispatchEvent(ChatRoomEvent.NewChatStartChanged(inProgress = false))
-                            dispatchEffect(ChatRoomEffect.ShowNewChatFailed)
-                        }
-                    }
-                }
-        }
-
-        /** 모델 목록은 방을 그리는 데 꼭 필요하지 않아 실패해도 방을 열고, 다시 시도할 때 함께 다시 읽는다. */
-        private fun loadModels() {
-            viewModelScope.launch {
-                val loaded = chatRepository.chatModels().valueOrNull() ?: return@launch
-                models = loaded
-                dispatchEvent(ChatRoomEvent.ModelsLoaded(loaded))
-            }
-        }
-
-        /**
-         * 고른 모델을 먼저 보이고 서버에 저장한다. 저장에 실패하면 그 사이 다른 모델을 고르지 않았을 때만
-         * 되돌린다 — 나중 선택을 앞선 실패가 덮으면 안 된다.
-         */
-        private suspend fun changeModel(next: String) {
-            val previous = model
-            if (next == previous) return
-            model = next
-            dispatchEvent(ChatRoomEvent.ModelChanged(next))
-            viewModelScope.launch {
-                if (chatRepository.changeModel(chatId, next) is DomainResult.Failure && model == next) {
-                    model = previous
-                    dispatchEvent(ChatRoomEvent.ModelChanged(previous))
-                    dispatchEffect(ChatRoomEffect.ShowModelChangeFailed)
-                }
-            }
-        }
-
-        /** 모델과 같이 먼저 보이고 저장하며, 실패하면 그 사이 다시 바꾸지 않았을 때만 되돌린다. */
-        private suspend fun changeLongResponse(next: Boolean) {
-            if (next == longResponse) return
-            longResponse = next
-            dispatchEvent(ChatRoomEvent.LongResponseEnabledChanged(next))
-            viewModelScope.launch {
-                if (chatRepository.changeLongResponse(chatId, next) is DomainResult.Failure && longResponse == next) {
-                    longResponse = !next
-                    dispatchEvent(ChatRoomEvent.LongResponseEnabledChanged(!next))
-                    dispatchEffect(ChatRoomEffect.ShowLongResponseChangeFailed)
-                }
-            }
-        }
-
-        /** 발급은 서버가 멱등이라 연타를 막는 것은 요청을 아끼기 위해서다. 실패해도 시트는 남아 다시 누를 수 있다. */
-        private suspend fun share() {
-            if (shareJob?.isActive == true) return
-            val turnCount = turns.size
-            analytics.track(AnalyticsEvent.ChatShareButtonClicked(chatId, turnNumber = turnCount))
-            dispatchEvent(ChatRoomEvent.ShareChanged(inProgress = true))
-            shareJob =
-                viewModelScope.launch {
-                    val result = chatRepository.createShareLink(chatId)
-                    dispatchEvent(ChatRoomEvent.ShareChanged(inProgress = false))
-                    when (result) {
-                        is DomainResult.Success -> dispatchEffect(ChatRoomEffect.ShareLink(result.value, turnCount))
-
-                        is DomainResult.Failure -> dispatchEffect(ChatRoomEffect.ShowShareFailed)
-                    }
-                }
-        }
-
         private suspend fun handleSuggestion(intent: ChatRoomIntent) {
             when (intent) {
                 // 추천 문장은 입력창을 거치지 않고 바로 보낸다.
@@ -1247,57 +660,8 @@ class ChatRoomViewModel
 
                 is ChatRoomIntent.CreditHistory -> handleCreditHistory(intent)
 
-                else -> handleTour(intent)
+                else -> tour.handle(intent)
             }
-        }
-
-        /**
-         * 첫 진입 안내 투어를 연다. 화면이 그려진 직후에 딤이 깔리지 않게 잠깐 두되, 사용자가 전송을 시도하기
-         * 전에는 떠야 해서 짧다.
-         *
-         * 그 사이 전송이 나가 턴이 생기면 이 방에서는 건너뛰고 기록도 남기지 않는다 — 다음 새 채팅에서 연다.
-         */
-        private fun scheduleTour() {
-            if (!tourUnseen || tourJob?.isActive == true) return
-            tourJob =
-                viewModelScope.launch {
-                    delay(TOUR_OPEN_DELAY_MILLIS)
-                    if (!tourUnseen || isGenerating || turns.isNotEmpty()) return@launch
-                    tourUnseen = false
-                    tourOpen = true
-                    analytics.track(AnalyticsEvent.ChatTourShown(chatId))
-                    dispatchEvent(ChatRoomEvent.TourOpened)
-                    // 여는 순간 기록한다. 끝까지 보지 않고 나가도 다시 띄우지 않는다.
-                    preferences.markChatTourSeen()
-                }
-        }
-
-        private suspend fun handleTour(intent: ChatRoomIntent) {
-            // 닫힌 뒤에 늦게 도착한 조작이다.
-            if (!tourOpen) return
-            when (intent) {
-                is ChatRoomIntent.TourStepShown -> {
-                    analytics.track(AnalyticsEvent.ChatTourStepViewed(chatId, intent.index, intent.step.wire))
-                    dispatchEvent(ChatRoomEvent.TourStepChanged(intent.index))
-                }
-
-                ChatRoomIntent.TourCompleted -> {
-                    analytics.track(AnalyticsEvent.ChatTourCompleted(chatId))
-                    closeTour()
-                }
-
-                is ChatRoomIntent.TourSkipped -> {
-                    analytics.track(AnalyticsEvent.ChatTourSkipButtonClicked(chatId, intent.index))
-                    closeTour()
-                }
-
-                else -> Unit
-            }
-        }
-
-        private suspend fun closeTour() {
-            tourOpen = false
-            dispatchEvent(ChatRoomEvent.TourClosed)
         }
 
         /**
@@ -1454,11 +818,11 @@ class ChatRoomViewModel
          */
         private fun isCreditShort(): Boolean {
             val balance = profileRepository.profile.value?.creditBalance ?: return false
-            val selected = models.firstOrNull { candidate -> candidate.code == model }
+            val selected = settings.selected
             val cost =
                 chatTurnCost(
                     selected?.turnCost,
-                    model,
+                    settings.model,
                     creditPolicyRepository.policy.value,
                     trialsRepository.trials.value,
                     realtimeImageEnabled,
@@ -1717,175 +1081,10 @@ class ChatRoomViewModel
 
         private companion object {
             const val CHOICES_TOGGLE_DEBOUNCE_MILLIS = 500L
-            const val TOUR_OPEN_DELAY_MILLIS = 200L
             const val REGENERATE_COOLDOWN_MILLIS = 500L
             const val NUDGE_DELAY_MILLIS = 500L
             const val NUDGE_TURN_COUNT = 2
         }
-    }
-
-private fun reduceChatRoom(
-    state: ChatRoomUiState,
-    event: ChatRoomEvent,
-): ChatRoomUiState =
-    when (event) {
-        is ChatRoomEvent.SettingsChanged ->
-            state.copy(settingsOpen = event.open, realtimeImageNudgeOpen = event.nudgeOpen)
-
-        is ChatRoomEvent.ImageViewerChanged -> state.copy(imageViewerUrl = event.imageUrl)
-
-        ChatRoomEvent.LoadStarted -> state.copy(isLoading = true, loadFailed = false)
-
-        is ChatRoomEvent.Loaded ->
-            state.copy(
-                isLoading = false,
-                storyId = event.storyId,
-                storyTitle = event.storyTitle,
-                prologue = event.prologue,
-                turns = event.turns,
-                suggestedInputs = event.suggestedInputs,
-                model = event.model,
-                longResponseEnabled = event.longResponse,
-            )
-
-        is ChatRoomEvent.Report -> state.copy(report = state.report.reduceReport(event.change))
-
-        ChatRoomEvent.LoadFailed -> state.copy(isLoading = false, loadFailed = true)
-
-        is ChatRoomEvent.PreferencesLoaded ->
-            state.copy(
-                composer = event.composer,
-                choicesEnabled = event.choicesEnabled,
-                realtimeImageEnabled = event.realtimeImageEnabled,
-                choicesHintUnseen = event.hintUnseen,
-            )
-
-        is ChatRoomEvent.ComposerChanged -> state.copy(composer = event.composer)
-
-        is ChatRoomEvent.ChoicesEnabledChanged -> state.copy(choicesEnabled = event.enabled)
-
-        is ChatRoomEvent.RealtimeImageEnabledChanged -> state.copy(realtimeImageEnabled = event.enabled)
-
-        is ChatRoomEvent.LongResponseEnabledChanged -> state.copy(longResponseEnabled = event.enabled)
-
-        ChatRoomEvent.DeleteStarted,
-        ChatRoomEvent.DeleteFailed,
-        is ChatRoomEvent.CreditBalanceChanged,
-        is ChatRoomEvent.CreditShortageChanged,
-        is ChatRoomEvent.CreditHistoryChanged,
-        ChatRoomEvent.CreditHistoryClosed,
-        is ChatRoomEvent.NewChatStartChanged,
-        is ChatRoomEvent.ShareChanged,
-        is ChatRoomEvent.ModelsLoaded,
-        is ChatRoomEvent.ModelChanged,
-        -> reduceMenu(state, event)
-
-        else -> reduceTurn(state, event)
-    }
-
-/** 헤더 메뉴에서 갈라지는 상태 전이. 삭제, 새 채팅, 공유, 이프 잔액과 내역. */
-private fun reduceMenu(
-    state: ChatRoomUiState,
-    event: ChatRoomEvent,
-): ChatRoomUiState =
-    when (event) {
-        ChatRoomEvent.DeleteStarted -> state.copy(isDeleting = true)
-
-        ChatRoomEvent.DeleteFailed -> state.copy(isDeleting = false)
-
-        is ChatRoomEvent.CreditBalanceChanged -> state.copy(creditBalance = event.balance)
-
-        is ChatRoomEvent.CreditShortageChanged -> state.copy(creditShortage = event.sheet)
-
-        is ChatRoomEvent.CreditHistoryChanged ->
-            state.copy(
-                creditHistory = (state.creditHistory ?: CreditHistoryUiState()).reduceCreditHistory(event.change),
-            )
-
-        ChatRoomEvent.CreditHistoryClosed -> state.copy(creditHistory = null)
-
-        is ChatRoomEvent.NewChatStartChanged -> state.copy(isStartingNewChat = event.inProgress)
-
-        is ChatRoomEvent.ShareChanged -> state.copy(isSharing = event.inProgress)
-
-        is ChatRoomEvent.ModelsLoaded -> state.copy(models = event.models)
-
-        is ChatRoomEvent.ModelChanged -> state.copy(model = event.model)
-
-        else -> state
-    }
-
-/** 턴 진행 사건. 한 `when` 에 모으면 분기가 읽기 어려울 만큼 늘어난다. */
-private fun reduceTurn(
-    state: ChatRoomUiState,
-    event: ChatRoomEvent,
-): ChatRoomUiState =
-    when (event) {
-        is ChatRoomEvent.SendStarted ->
-            state.copy(
-                composer = event.composer,
-                streaming = StreamingTurn(userInput = event.userInput, realtimeImage = event.realtimeImage),
-                generation = GenerationKind.Continue,
-                choicesProgress = null,
-            )
-
-        is ChatRoomEvent.GenerationStarted ->
-            state.copy(
-                turns = event.turns,
-                streaming = StreamingTurn(userInput = event.userInput, realtimeImage = event.realtimeImage),
-                generation = event.kind,
-                choicesProgress = null,
-            )
-
-        ChatRoomEvent.StreamRestarted -> state.copy(streaming = state.streaming?.copy(segments = emptyList()))
-
-        is ChatRoomEvent.TokensAppended ->
-            state.copy(
-                streaming = state.streaming?.let { it.copy(segments = it.segments.appendText(event.text)) },
-            )
-
-        is ChatRoomEvent.CharacterImageAppended ->
-            state.copy(
-                streaming =
-                    state.streaming?.let {
-                        it.copy(segments = it.segments.appendCharacterImage(event.name, event.imageUrl))
-                    },
-            )
-
-        is ChatRoomEvent.TurnConfirmed -> state.copy(turns = event.turns, streaming = null, generation = null)
-
-        is ChatRoomEvent.TurnsRefreshed -> state.copy(turns = event.turns, choicesProgress = null)
-
-        ChatRoomEvent.StreamCleared -> state.copy(streaming = null, generation = null)
-
-        ChatRoomEvent.StreamSettled -> state.copy(generation = null)
-
-        else -> reduceChoices(state, event)
-    }
-
-private fun reduceChoices(
-    state: ChatRoomUiState,
-    event: ChatRoomEvent,
-): ChatRoomUiState =
-    when (event) {
-        is ChatRoomEvent.ChoicesRequested -> state.copy(choicesProgress = ChoicesProgress(event.turnId))
-
-        is ChatRoomEvent.ChoicesFailed ->
-            state.copy(choicesProgress = ChoicesProgress(event.turnId, failed = true))
-
-        ChatRoomEvent.TourOpened -> state.copy(tourOpen = true, tourStep = null)
-
-        is ChatRoomEvent.TourStepChanged -> state.copy(tourStep = event.index)
-
-        ChatRoomEvent.TourClosed -> state.copy(tourOpen = false, tourStep = null)
-
-        is ChatRoomEvent.EditingChanged -> state.copy(editing = event.editing)
-
-        is ChatRoomEvent.TurnConfirmChanged -> state.copy(turnConfirm = event.confirm)
-
-        is ChatRoomEvent.ForkChanged -> state.copy(isForking = event.inProgress)
-
-        else -> state
     }
 
 /** 진행 블록에 쌓을 사건. 다시 붙은 연결은 `started` 부터 처음부터 다시 보내므로 쌓아 둔 본문을 비운다. */

@@ -1,6 +1,7 @@
 package app.manyak.chat.room.presentation
 
 import app.manyak.analytics.domain.NoOpAnalytics
+import app.manyak.chat.entity.ChatModel
 import app.manyak.chat.entity.ChatStreamEvent
 import app.manyak.chat.room.presentation.composer.InputBlockType
 import app.manyak.chat.testing.FakeChatPreferencesRepository
@@ -15,6 +16,7 @@ import app.manyak.testing.FakeAttendanceClaimer
 import app.manyak.testing.FakeCreditPolicyRepository
 import app.manyak.testing.FakeTrialsRepository
 import app.manyak.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,11 +25,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** 채팅 설정 시트의 실시간 이미지 토글. 요청 본문과 진행 블록의 스냅샷을 고정한다. */
+/** 채팅 설정 시트의 실시간 이미지 토글, 모델과 긴 응답 저장. 요청 본문과 진행 블록의 스냅샷을 고정한다. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatRoomSettingsTest {
     private val dispatcher = StandardTestDispatcher()
@@ -114,6 +118,92 @@ class ChatRoomSettingsTest {
 
             assertEquals("LITE", viewModel.uiState.value.model)
             assertEquals(ChatRoomEffect.ShowModelChangeFailed, withTimeoutOrNull(1_000) { viewModel.uiEffect.first() })
+        }
+
+    @Test
+    fun `지금 모델을 다시 고르면 저장하지 않는다`() =
+        runTest(dispatcher) {
+            val repository = FakeChatRepository()
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.onIntent(ChatRoomIntent.ModelSelected("LITE"))
+            advanceUntilIdle()
+
+            assertTrue(repository.changedModels.isEmpty())
+        }
+
+    @Test
+    fun `앞선 모델 저장이 늦게 실패해도 그 사이 고른 모델을 되돌리지 않는다`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeChatRepository().apply {
+                    models = models + ChatModel("NOVA", "노바", 30)
+                    // 나중 선택이 먼저 끝나 첫 결과를 가져가고, 앞선 선택은 풀린 뒤 실패를 받는다.
+                    queuedChangeModelResults += DomainResult.Success(Unit)
+                    queuedChangeModelResults += DomainResult.Failure(DomainError.Network)
+                }
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+            val earlier = CompletableDeferred<Unit>()
+            repository.changeModelGate = earlier
+
+            viewModel.onIntent(ChatRoomIntent.ModelSelected("AURORA"))
+            advanceUntilIdle()
+            repository.changeModelGate = null
+            viewModel.onIntent(ChatRoomIntent.ModelSelected("NOVA"))
+            advanceUntilIdle()
+            earlier.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf("AURORA", "NOVA"), repository.changedModels)
+            assertEquals("NOVA", viewModel.uiState.value.model)
+            assertNull(withTimeoutOrNull(100) { viewModel.uiEffect.first() })
+        }
+
+    @Test
+    fun `앞선 긴 응답 저장이 늦게 실패해도 그 사이 바꾼 값을 되돌리거나 알리지 않는다`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeChatRepository().apply {
+                    queuedChangeLongResponseResults += DomainResult.Success(Unit)
+                    queuedChangeLongResponseResults += DomainResult.Failure(DomainError.Network)
+                }
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+            val earlier = CompletableDeferred<Unit>()
+            repository.changeLongResponseGate = earlier
+
+            viewModel.onIntent(ChatRoomIntent.LongResponseEnabledChanged(true))
+            advanceUntilIdle()
+            repository.changeLongResponseGate = null
+            viewModel.onIntent(ChatRoomIntent.LongResponseEnabledChanged(false))
+            advanceUntilIdle()
+            earlier.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(true, false), repository.changedLongResponses)
+            assertFalse(viewModel.uiState.value.longResponseEnabled)
+            assertNull(withTimeoutOrNull(100) { viewModel.uiEffect.first() })
+        }
+
+    @Test
+    fun `고른 모델의 턴 가격이 아는 잔액보다 비싸면 보내지 않고 이프 부족 시트를 연다`() =
+        runTest(dispatcher) {
+            // 라이트(20)는 잔액 30 으로 보낼 수 있고 오로라(50)는 모자란다.
+            val repository = FakeChatRepository()
+            val viewModel = viewModel(repository, profiles = FakeUserProfileRepository(refreshedBalance = 30))
+            advanceUntilIdle()
+            viewModel.onIntent(ChatRoomIntent.MenuOpened)
+            viewModel.onIntent(ChatRoomIntent.ModelSelected("AURORA"))
+            advanceUntilIdle()
+
+            viewModel.type("문을 연다")
+            viewModel.onIntent(ChatRoomIntent.Sent)
+            advanceUntilIdle()
+
+            assertTrue(repository.streamedInputs.isEmpty())
+            assertNotNull(viewModel.uiState.value.creditShortage)
         }
 
     @Test
@@ -210,6 +300,7 @@ class ChatRoomSettingsTest {
     private fun viewModel(
         repository: FakeChatRepository,
         preferences: FakeChatPreferencesRepository = FakeChatPreferencesRepository(),
+        profiles: FakeUserProfileRepository = FakeUserProfileRepository(),
     ) = ChatRoomViewModel(
         chatId = "chat-1",
         chatRepository = repository,
@@ -217,7 +308,7 @@ class ChatRoomSettingsTest {
         preferences = preferences,
         trialsRepository = FakeTrialsRepository(),
         creditPolicyRepository = FakeCreditPolicyRepository(),
-        profileRepository = FakeUserProfileRepository(),
+        profileRepository = profiles,
         attendance = FakeAttendanceClaimer(),
         creditTransactions = FakeCreditTransactionReader(),
         analytics = NoOpAnalytics,
