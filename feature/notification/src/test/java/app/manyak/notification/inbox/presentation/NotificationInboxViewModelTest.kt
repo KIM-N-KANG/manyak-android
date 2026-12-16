@@ -1,5 +1,6 @@
 package app.manyak.notification.inbox.presentation
 
+import app.manyak.auth.domain.SessionGate
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.core.navigation.NoticeDetailRoute
@@ -14,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,7 +33,7 @@ class NotificationInboxViewModelTest {
         runTest {
             val repo = FakeInboxRepository()
             repo.failFirst = true
-            val vm = NotificationInboxViewModel(repo)
+            val vm = viewModel(repo)
             advanceUntilIdle()
             assertEquals(DomainError.Network, vm.uiState.value.page.error)
             repo.failFirst = false
@@ -59,7 +61,7 @@ class NotificationInboxViewModelTest {
     @Test fun `탭마다 커서를 유지하고 추가 실패 뒤 같은 커서로 재시도한다`() =
         runTest {
             val repo = FakeInboxRepository()
-            val vm = NotificationInboxViewModel(repo)
+            val vm = viewModel(repo)
             advanceUntilIdle()
             repo.failMore = true
             vm.onIntent(NotificationInboxIntent.LoadMore)
@@ -99,10 +101,10 @@ class NotificationInboxViewModelTest {
             )
         }
 
-    @Test fun `읽음 실패도 이동하며 중복 요청은 막는다`() =
+    @Test fun `읽음 응답을 기다리지 않고 이동하며 중복 요청은 막는다`() =
         runTest {
             val repo = FakeInboxRepository()
-            val vm = NotificationInboxViewModel(repo)
+            val vm = viewModel(repo)
             val effects = mutableListOf<NotificationInboxEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiEffect.collect { effects += it } }
             advanceUntilIdle()
@@ -112,31 +114,106 @@ class NotificationInboxViewModelTest {
             repo.readGate = CompletableDeferred()
             vm.onIntent(NotificationInboxIntent.Open(item))
             vm.onIntent(NotificationInboxIntent.Open(item))
-            advanceUntilIdle()
+            runCurrent()
             assertTrue(
                 vm.uiState.value.page.items
                     .single()
                     .isRead,
             )
             assertEquals(1, repo.readCount)
-            assertTrue(effects.isEmpty())
+            assertEquals(NotificationInboxEffect.Navigate(NoticeDetailRoute("notice")), effects.first())
             repo.readGate!!.complete(Unit)
-            advanceUntilIdle()
-            assertEquals(listOf(NotificationInboxEffect.Navigate(NoticeDetailRoute("notice"))), effects)
+            runCurrent()
             vm.onIntent(
                 NotificationInboxIntent.Open(
                     vm.uiState.value.page.items
                         .single(),
                 ),
             )
-            advanceUntilIdle()
+            runCurrent()
             assertEquals(1, repo.readCount)
+            assertTrue(effects.all { it == NotificationInboxEffect.Navigate(NoticeDetailRoute("notice")) })
+        }
+
+    @Test fun `이미 읽은 카드는 진행 중인 목록 조회를 기다리지 않고 이동한다`() =
+        runTest {
+            val repo = FakeInboxRepository()
+            val vm = viewModel(repo)
+            val effects = mutableListOf<NotificationInboxEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiEffect.collect { effects += it } }
+            advanceUntilIdle()
+            vm.onIntent(
+                NotificationInboxIntent.Open(
+                    vm.uiState.value.page.items
+                        .single(),
+                ),
+            )
+            runCurrent()
+            repo.listGate = CompletableDeferred()
+            vm.onIntent(NotificationInboxIntent.Refresh)
+            runCurrent()
+            effects.clear()
+            vm.onIntent(
+                NotificationInboxIntent.Open(
+                    vm.uiState.value.page.items
+                        .single(),
+                ),
+            )
+            runCurrent()
+            assertEquals(listOf(NotificationInboxEffect.Navigate(NoticeDetailRoute("notice"))), effects)
+            assertEquals(1, repo.readCount)
+            repo.listGate!!.complete(Unit)
+            runCurrent()
+        }
+
+    @Test fun `목록 조회 중에도 읽음 요청을 바로 보내고 늦은 목록이 읽음을 되돌리지 않는다`() =
+        runTest {
+            val repo = FakeInboxRepository()
+            val vm = viewModel(repo)
+            advanceUntilIdle()
+            val item =
+                vm.uiState.value.page.items
+                    .single()
+            repo.listGate = CompletableDeferred()
+            vm.onIntent(NotificationInboxIntent.Refresh)
+            runCurrent()
+            vm.onIntent(NotificationInboxIntent.Open(item))
+            runCurrent()
+            assertEquals(1, repo.readCount)
+            repo.listGate!!.complete(Unit)
+            runCurrent()
+            assertTrue(
+                vm.uiState.value.page.items
+                    .single()
+                    .isRead,
+            )
+        }
+
+    @Test fun `회원이 바뀐 뒤 도착한 이전 회원의 안 읽은 수는 반영하지 않는다`() =
+        runTest {
+            val repo = FakeInboxRepository()
+            val gate = SessionGate()
+            val vm = viewModel(repo, gate)
+            advanceUntilIdle()
+            val item =
+                vm.uiState.value.page.items
+                    .single()
+            val staleCount = CompletableDeferred<NotificationUnreadCount>()
+            repo.countGate = staleCount
+            vm.onIntent(NotificationInboxIntent.Open(item))
+            runCurrent()
+            assertEquals(1, repo.readCount)
+            gate.raiseBarrier()
+            gate.lowerBarrier()
+            staleCount.complete(NotificationUnreadCount(9, 9, 0))
+            runCurrent()
+            assertTrue(vm.uiState.value.unread.total != 9L)
         }
 
     @Test fun `모두 읽음 실패는 두 탭을 복원하고 요청 중 바꾼 탭은 유지한다`() =
         runTest {
             val repo = FakeInboxRepository()
-            val vm = NotificationInboxViewModel(repo)
+            val vm = viewModel(repo)
             val effects = mutableListOf<NotificationInboxEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiEffect.collect { effects += it } }
             advanceUntilIdle()
@@ -169,7 +246,7 @@ class NotificationInboxViewModelTest {
         runTest {
             val repo = FakeInboxRepository()
             repo.listGate = CompletableDeferred()
-            val vm = NotificationInboxViewModel(repo)
+            val vm = viewModel(repo)
             advanceUntilIdle()
             vm.onIntent(NotificationInboxIntent.Select(NotificationCategory.ACTIVITY))
             advanceUntilIdle()
@@ -190,6 +267,11 @@ class NotificationInboxViewModelTest {
                     .id,
             )
         }
+
+    private fun viewModel(
+        repo: FakeInboxRepository,
+        gate: SessionGate = SessionGate(),
+    ) = NotificationInboxViewModel(repo, gate)
 }
 
 private class FakeInboxRepository : NotificationInboxRepository {
@@ -198,6 +280,7 @@ private class FakeInboxRepository : NotificationInboxRepository {
     var listGate: CompletableDeferred<Unit>? = null
     var readGate: CompletableDeferred<Unit>? = null
     var allGate: CompletableDeferred<Unit>? = null
+    var countGate: CompletableDeferred<NotificationUnreadCount>? = null
     var readCount = 0
     var allCount = 0
     val cursors = mutableListOf<Pair<NotificationCategory, String?>>()
@@ -232,7 +315,7 @@ private class FakeInboxRepository : NotificationInboxRepository {
         )
     }
 
-    override suspend fun unreadCount() = DomainResult.Success(NotificationUnreadCount(2, 1, 1))
+    override suspend fun unreadCount() = DomainResult.Success(countGate?.await() ?: NotificationUnreadCount(2, 1, 1))
 
     override suspend fun read(id: String): DomainResult<Unit> {
         readCount++

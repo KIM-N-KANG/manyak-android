@@ -1,6 +1,7 @@
 package app.manyak.notification.inbox.presentation
 
 import androidx.lifecycle.viewModelScope
+import app.manyak.auth.domain.SessionGate
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.common.presentation.mvi.MviViewModel
 import app.manyak.notification.inbox.domain.NotificationInboxRepository
@@ -8,6 +9,7 @@ import app.manyak.notification.inbox.entity.InboxNotification
 import app.manyak.notification.inbox.entity.NotificationCategory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,6 +20,7 @@ class NotificationInboxViewModel
     @Inject
     constructor(
         private val repository: NotificationInboxRepository,
+        private val gate: SessionGate,
     ) : MviViewModel<
             NotificationInboxIntent,
             NotificationInboxUiState,
@@ -86,21 +89,33 @@ class NotificationInboxViewModel
         }
 
         private suspend fun open(item: InboxNotification) {
-            if (!readingIds.add(item.id)) return
+            val current =
+                uiState.value.pages[item.category]
+                    ?.items
+                    ?.find { it.id == item.id } ?: item
+            if (!current.isRead && readingIds.add(item.id)) markRead(item)
+            item.destination()?.let { dispatchEffect(NotificationInboxEffect.Navigate(it)) }
+        }
+
+        private fun markRead(item: InboxNotification) {
+            val generation = gate.currentGeneration
             viewModelScope.launch {
                 try {
+                    // 잠금 전에 보낸다. 이동으로 화면이 걷혀도 저장소가 요청을 끝까지 보내고, 목록 조회를 기다리다 끊기지 않는다.
+                    val request = async { repository.read(item.id) }
                     requests.withLock {
                         val current =
                             uiState.value.pages[item.category]
                                 ?.items
                                 ?.find { it.id == item.id } ?: item
-                        if (!current.isRead) {
-                            dispatchEvent(NotificationInboxEvent.Read(current))
-                            repository.read(item.id)
-                            refreshCount()
+                        if (!current.isRead) dispatchEvent(NotificationInboxEvent.Read(current))
+                        request.await()
+                        val count = repository.unreadCount() as? DomainResult.Success ?: return@withLock
+                        // 그사이 로그아웃이나 회원 전환이 있었으면 이전 회원의 수를 버린다.
+                        if (gate.isCurrentGeneration(generation)) {
+                            dispatchEvent(NotificationInboxEvent.Counted(count.value))
                         }
                     }
-                    item.destination()?.let { dispatchEffect(NotificationInboxEffect.Navigate(it)) }
                 } finally {
                     readingIds.remove(item.id)
                 }

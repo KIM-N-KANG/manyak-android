@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
+import app.manyak.auth.domain.SessionGate
 import app.manyak.common.domain.error.DomainError
 import app.manyak.common.domain.error.DomainResult
 import app.manyak.core.navigation.NoticeDetailRoute
@@ -32,7 +33,7 @@ class NotificationInboxUiTest {
     @Test fun tabsReadActionsAndRestoration() {
         val repository = InboxUiRepository()
         lateinit var vm: NotificationInboxViewModel
-        compose.runOnUiThread { vm = NotificationInboxViewModel(repository) }
+        compose.runOnUiThread { vm = NotificationInboxViewModel(repository, SessionGate()) }
         val dark = mutableStateOf(false)
         var settingsOpened = false
         var destination: Any? = null
@@ -83,7 +84,7 @@ class NotificationInboxUiTest {
                     }
             }
         lateinit var vm: NotificationInboxViewModel
-        compose.runOnUiThread { vm = NotificationInboxViewModel(repository) }
+        compose.runOnUiThread { vm = NotificationInboxViewModel(repository, SessionGate()) }
         compose.setContent {
             ManyakTheme {
                 Surface { NotificationInboxScreen({}, {}, {}, viewModel = vm) }
