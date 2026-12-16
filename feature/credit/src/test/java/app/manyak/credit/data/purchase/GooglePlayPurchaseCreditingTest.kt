@@ -100,7 +100,7 @@ class GooglePlayPurchaseCreditingTest {
         }
 
     @Test
-    fun `재전송이 보내던 구매가 이 실행의 결제로 오면 다음 실패에서 확인 중을 알린다`() =
+    fun `재전송이 다시 보내려고 기다리는 구매가 이 실행의 결제로 오면 바로 확인 중을 한 번 알린다`() =
         runTest {
             val fixture = fixture(purchased = listOf(purchase("t1")))
             repeat(2) { fixture.repository.creditResults += DomainResult.Failure(DomainError.Network) }
@@ -109,10 +109,13 @@ class GooglePlayPurchaseCreditingTest {
             fixture.launch("credit_1000")
             fixture.billing.results.emit(StorePurchaseResult.Purchased(listOf(purchase("t1"))))
             runCurrent()
-            assertTrue(fixture.outcomes.isEmpty())
-            advanceTimeBy(2_001)
-
             assertEquals(listOf(PurchaseOutcome.Confirming), fixture.outcomes)
+            advanceTimeBy(2_001)
+            assertEquals(listOf(PurchaseOutcome.Confirming), fixture.outcomes)
+            advanceTimeBy(4_001)
+
+            assertEquals(listOf("t1", "t1", "t1"), fixture.repository.creditedTokens)
+            assertEquals(listOf(PurchaseOutcome.Confirming, PurchaseOutcome.Credited("credit_1000")), fixture.outcomes)
         }
 
     @Test
