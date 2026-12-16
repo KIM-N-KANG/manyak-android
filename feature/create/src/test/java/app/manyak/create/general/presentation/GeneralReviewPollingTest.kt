@@ -103,6 +103,44 @@ class GeneralReviewPollingTest {
             assertTrue(completed)
         }
 
+    @Test
+    fun a_return_after_the_deadline_checks_once_before_timing_out() =
+        runTest {
+            var fetches = 0
+            var result: String? = null
+            pollGeneralReview(
+                startedAt = -70_000,
+                now = { testScheduler.currentTime },
+                fetch = {
+                    fetches++
+                    DomainResult.Success(editor("APPROVED"))
+                },
+                onResult = { result = it.submission?.status },
+                onTimeout = { error("unexpected timeout") },
+            )
+            assertEquals(1, fetches)
+            assertEquals("APPROVED", result)
+        }
+
+    @Test
+    fun a_return_with_less_than_a_poll_interval_left_still_checks_once() =
+        runTest {
+            var fetches = 0
+            var timedOut = false
+            pollGeneralReview(
+                startedAt = -59_500,
+                now = { testScheduler.currentTime },
+                fetch = {
+                    fetches++
+                    DomainResult.Success(editor("PENDING"))
+                },
+                onResult = { error("unexpected result") },
+                onTimeout = { timedOut = true },
+            )
+            assertEquals(1, fetches)
+            assertTrue(timedOut)
+        }
+
     private fun editor(status: String) =
         GeneralStoryEditor(
             content = GeneralStoryContent("제목", "소개"),

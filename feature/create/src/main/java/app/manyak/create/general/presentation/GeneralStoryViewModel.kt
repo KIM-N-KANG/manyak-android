@@ -82,6 +82,9 @@ class GeneralStoryViewModel
         private var acceptedId: String? = null
         private var acceptanceRecorded = true
         private var waitingReview: GeneralStoryEditor? = null
+        private var closeAfterAcceptanceRecord = false
+
+        /** 화면이 결과를 기다리는 검수 회차의 시작 시각. 결과나 시간 초과를 받으면 비워 다시 조회하지 않는다. */
         private var reviewStartedAt: Long? = null
         private var validated = false
         private val touched = mutableSetOf<GeneralFieldTarget>()
@@ -188,7 +191,10 @@ class GeneralStoryViewModel
                 writeJob =
                     writeScope.launch {
                         withEditorAuth(Unit) { work -> recordAcceptance(work, entry.draftId, checkNotNull(acceptedId)) }
-                        if (acceptanceRecorded) waitingReview?.let { reviewFinished(checkNotNull(acceptedId), it) }
+                        if (acceptanceRecorded) {
+                            waitingReview?.let { reviewFinished(checkNotNull(acceptedId), it) }
+                            if (closeAfterAcceptanceRecord) effectIfAlive(GeneralEditorEffect.Close)
+                        }
                     }
             } else {
                 load()
@@ -601,18 +607,27 @@ class GeneralStoryViewModel
                                     DomainResult.Failure(DomainError.Unauthorized),
                                 ) { repository.submission(id) }
                             },
-                            onResult = { reviewFinished(id, it) },
-                            onTimeout = { reviewTimedOut(id) },
+                            onResult = { editor -> settleReview { reviewFinished(id, editor) } },
+                            onTimeout = { settleReview { reviewTimedOut(id) } },
                         )
                     }
                 }
+        }
+
+        /**
+         * 받은 결과의 처리는 화면이 멈춰도 쓰기 수명에서 끝내고, 화면이 다시 보여도 같은 회차를 다시 처리하지 않는다.
+         * 승인 뒤 채팅 생성은 멱등하지 않아 다시 보내면 채팅이 하나 더 생긴다.
+         */
+        private fun settleReview(block: suspend () -> Unit) {
+            reviewStartedAt = null
+            writeScope.launch { block() }
         }
 
         private suspend fun reviewTimedOut(id: String) {
             if (!gate.isCurrentGeneration(generation)) return
             if (!isEdit) analytics.track(AnalyticsEvent.GeneralCreateReviewResultShown(id, "timeout"))
             message(if (isEdit) GeneralEditorMessage.TIMEOUT_EDIT else GeneralEditorMessage.TIMEOUT_CREATE)
-            if (acceptanceRecorded) dispatchEffect(GeneralEditorEffect.Close)
+            if (acceptanceRecorded) dispatchEffect(GeneralEditorEffect.Close) else closeAfterAcceptanceRecord = true
         }
 
         private suspend fun reviewFinished(
