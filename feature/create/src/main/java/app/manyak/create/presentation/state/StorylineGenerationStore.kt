@@ -131,6 +131,9 @@ class StorylineGenerationStore
         val draftSave: StateFlow<DraftSaveUiState> = mutableDraftSave.asStateFlow()
 
         private var lastCommand: StorylineGenerationCommand? = null
+
+        /** [lastCommand] 생성을 시작하거나 복원한 회원. 이탈 시 그 회원의 기록으로만 남긴다. */
+        private var lastCommandMember: String? = null
         private var lastResult: StorylineGeneration? = null
 
         /**
@@ -270,6 +273,7 @@ class StorylineGenerationStore
             val owner = draftId
             // 응답은 길게는 수 분 뒤에 온다. 그사이 회원이 바뀌어도 요청을 시작한 회원의 기록에만 쓴다.
             val member = pendingCreationStore.currentOwnerId()
+            lastCommandMember = member
             runJob =
                 funnelScope.launch {
                     run(command, owner, member)
@@ -368,6 +372,7 @@ class StorylineGenerationStore
 
                 is PendingStoryCreation.GeneratingStorylines -> {
                     lastCommand = record.command
+                    lastCommandMember = pendingCreationStore.currentOwnerId()
                     mutableState.value = StorylineGenerationState.Generating
                     storylineRecoveryTarget.value = record.command
                 }
@@ -438,7 +443,7 @@ class StorylineGenerationStore
 
         private suspend fun pollStoryline(command: StorylineGenerationCommand) {
             val owner = draftId
-            val member = pendingCreationStore.currentOwnerId()
+            val member = lastCommandMember
             while (true) {
                 when (val result = storyCreationRepository.creationRequest(command.requestId)) {
                     is DomainResult.Success ->
@@ -674,7 +679,7 @@ class StorylineGenerationStore
             if (generatingCommand != null) {
                 persistStage(
                     draftId,
-                    pendingCreationStore.currentOwnerId(),
+                    lastCommandMember,
                     PendingStoryCreation.GeneratingStorylines(generatingCommand, session.link),
                 )
             }
@@ -835,6 +840,7 @@ class StorylineGenerationStore
             draftSaveJob?.cancel()
             draftSaveJob = null
             lastCommand = null
+            lastCommandMember = null
             lastResult = null
             lastResultCommand = null
             lastCompletionCommand = null

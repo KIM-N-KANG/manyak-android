@@ -11,9 +11,15 @@ import app.manyak.my.invite.data.datastore.InviteOnboardingStore
 import app.manyak.my.profile.data.datastore.ProfileCacheStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileDataStoreCorruptionTest {
@@ -56,6 +63,21 @@ class ProfileDataStoreCorruptionTest {
 
             assertNull(cache.cached.first())
         }
+
+    @Test
+    fun `첫 읽기가 실패한 뒤 저장하면 계속 수집 중인 프로필이 갱신된다`() =
+        runTest {
+            val dataStore = FirstReadFailingDataStore()
+            val cache = ProfileCacheStore(dataStore, StandardTestDispatcher(testScheduler))
+            val profileState = cache.cached.stateIn(backgroundScope, SharingStarted.Eagerly, null)
+            runCurrent()
+            assertNull(profileState.value)
+
+            cache.save(profile)
+            advanceTimeBy(1.minutes)
+
+            assertEquals(profile, profileState.value)
+        }
 }
 
 private val profile =
@@ -69,6 +91,20 @@ private val profile =
         attendedToday = false,
         linkedProviders = emptyList(),
     )
+
+private class FirstReadFailingDataStore : DataStore<Preferences> {
+    private val stored = MutableStateFlow(emptyPreferences())
+    private var reads = 0
+
+    override val data: Flow<Preferences> =
+        flow {
+            if (reads++ == 0) throw IOException("read failed")
+            emitAll(stored)
+        }
+
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+        transform(stored.value).also { stored.value = it }
+}
 
 private class UnreadableDataStore : DataStore<Preferences> {
     override val data: Flow<Preferences> = flow { throw IOException("read failed") }

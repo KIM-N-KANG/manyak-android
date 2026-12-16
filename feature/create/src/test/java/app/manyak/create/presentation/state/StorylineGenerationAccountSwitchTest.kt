@@ -106,4 +106,69 @@ class StorylineGenerationAccountSwitchTest {
             assertTrue(pendingStore.read(TEST_DRAFT_ID) is PendingStoryCreation.Draft)
             assertEquals("user-a", dao.rows.single().ownerId)
         }
+
+    @Test
+    fun `첫 생성 중 기록 저장이 실패한 뒤 회원이 바뀌고 이탈하면 새 회원의 기록을 만들지 않는다`() =
+        runTest {
+            val repository = FakeStoryCreationRepository().apply { generationGate = CompletableDeferred() }
+            val profile = FakeUserProfileRepository(sampleProfile("user-a"))
+            val dao = FakePendingStoryCreationDao().apply { failUpsert = true }
+            val pendingStore = PendingStoryCreationRoomStore(dao, profile, StandardTestDispatcher(testScheduler))
+            val store =
+                StorylineGenerationStore(
+                    repository,
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            store.generate(sampleGenerationInput())
+            runCurrent()
+            dao.failUpsert = false
+
+            profile.profile.value = sampleProfile("user-b")
+            store.leaveFunnel()
+            advanceUntilIdle()
+
+            assertTrue(dao.rows.isEmpty())
+        }
+
+    @Test
+    fun `복구 폴링 중인 생성에서 회원이 바뀐 뒤 이탈하면 새 회원의 기록을 만들지 않는다`() =
+        runTest {
+            val repository = FakeStoryCreationRepository().apply { generationGate = CompletableDeferred() }
+            val profile = FakeUserProfileRepository(sampleProfile("user-a"))
+            val dao = FakePendingStoryCreationDao()
+            val pendingStore = PendingStoryCreationRoomStore(dao, profile, StandardTestDispatcher(testScheduler))
+            val started =
+                StorylineGenerationStore(
+                    repository,
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            started.generate(sampleGenerationInput())
+            runCurrent()
+            started.leaveFunnel()
+            advanceUntilIdle()
+            val reopened =
+                StorylineGenerationStore(
+                    repository,
+                    pendingStore,
+                    FakeStoryCompletionSubmitter(),
+                    this,
+                    FakeSimpleDraftStore(),
+                ).bind(TEST_DRAFT_ID)
+            reopened.ensureRestored(resume = true)
+            assertEquals(StorylineGenerationState.Generating, reopened.state.value)
+
+            // 로그아웃 정리로 시작한 회원의 행이 지워진 뒤 다른 회원이 로그인한 경우다.
+            dao.rows.clear()
+            profile.profile.value = sampleProfile("user-b")
+            reopened.leaveFunnel()
+            advanceUntilIdle()
+
+            assertTrue(dao.rows.isEmpty())
+        }
 }
